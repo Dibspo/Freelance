@@ -1,1 +1,9 @@
 .venv/
+.env
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
+.agents/
+.claude
+.playwright/
+skills-lock.json
+AGENTS.md
