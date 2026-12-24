@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Annotated, Literal
 import json
+from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -13,6 +14,33 @@ class CollectionConfig(BaseModel):
 
     interval_seconds: PositiveInt = 300
     queue_capacity: PositiveInt = 100
+    processing_workers: PositiveInt = 2
+
+
+class SourcesConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    fl_ru: bool = True
+    kwork: bool = False
+    youdo: bool = False
+    telegram: bool = False
+
+
+class BrowserSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    enabled: bool = False
+    headless: bool = True
+    concurrency: PositiveInt = 2
+
+
+class ProcessingSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    include_keywords: tuple[str, ...] = ()
+    exclude_keywords: tuple[str, ...] = ()
+    max_age_days: PositiveInt | None = None
+    minimum_budget: Decimal | None = Field(default=None, ge=0)
 
 
 class NotificationConfig(BaseModel):
@@ -57,5 +85,8 @@ class Settings(BaseSettings):
     telegram_bot_proxy: SecretStr | None = None
     telegram_session_path: Path = Path("data/telegram.session")
     telegram_sources: tuple[str, ...] = ()
+    sources: SourcesConfig = Field(default_factory=SourcesConfig)
+    browser: BrowserSettings = Field(default_factory=BrowserSettings)
+    processing: ProcessingSettings = Field(default_factory=ProcessingSettings)
     collection: CollectionConfig = Field(default_factory=CollectionConfig)
     notifications: NotificationConfig = Field(default_factory=NotificationConfig)

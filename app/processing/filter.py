@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterable, AsyncIterator, Mapping
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, PositiveInt, ValidationError
@@ -19,6 +20,7 @@ class ProcessingConfig(BaseModel):
     include_keywords: tuple[str, ...] = ()
     exclude_keywords: tuple[str, ...] = ()
     max_age_days: PositiveInt | None = None
+    minimum_budget: Decimal | None = None
 
 
 def _matches_keywords(advertisement: Advertisement, config: ProcessingConfig) -> bool:
@@ -57,6 +59,10 @@ async def process_advertisements(
         if not _matches_keywords(advertisement, config):
             continue
         if not _is_recent(advertisement, config, reference_time):
+            continue
+        if config.minimum_budget is not None and (
+            advertisement.budget is None or advertisement.budget < config.minimum_budget
+        ):
             continue
         seen_hashes.add(advertisement.content_hash)
         if repository is not None and await repository.contains_content_hash(advertisement.content_hash):

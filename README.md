@@ -11,7 +11,7 @@ Local asynchronous foundation for a freelance advertisement monitor. The planned
 3. On the first run, the script creates the environment, installs dependencies, and creates `.env` from the template.
 4. To run the Telegram bot, set `FM_TELEGRAM_BOT_TOKEN` and `FM_NOTIFICATIONS__AUTHORIZED_USER_IDS` in `.env`, then run `start.bat` again.
 
-Without a bot token, the app only initializes the local database and exits. Collector scheduling is not connected yet.
+Without a bot token, the app only initializes the local database and exits. With a token and authorized IDs, it starts enabled collectors, processing, notifications, and bot polling.
 
 If startup reports a timeout connecting to Telegram, check direct access from PowerShell with `Test-NetConnection api.telegram.org -Port 443`. For a connection through a proxy, set `FM_TELEGRAM_BOT_PROXY` in `.env` and reopen `start.bat`.
 
@@ -54,11 +54,15 @@ Copy `.env.example` to `.env` if no local configuration exists. The application 
 - `FM_TELEGRAM_BOT_PROXY` is an optional proxy address for Telegram Bot API requests.
 - `FM_TELEGRAM_SESSION_PATH` defaults to `data/telegram.session`.
 - `FM_TELEGRAM_SOURCES` is a JSON list of Telegram usernames or peer IDs to monitor, for example `["@jobs_channel", "-1001234567890"]`. The authenticated account must already have access; the collector does not join chats.
+- `FM_SOURCES__FL_RU`, `FM_SOURCES__KWORK`, `FM_SOURCES__YOUDO`, and `FM_SOURCES__TELEGRAM` enable source collectors. FL.ru is enabled by default. Kwork and YouDo currently report their known access restrictions.
 - `FM_COLLECTION__INTERVAL_SECONDS` defaults to 300.
 - `FM_COLLECTION__QUEUE_CAPACITY` defaults to 100.
+- `FM_COLLECTION__PROCESSING_WORKERS` defaults to 2.
 - `FM_NOTIFICATIONS__INTERVAL_SECONDS` defaults to 900.
 - `FM_NOTIFICATIONS__BATCH_SIZE` defaults to 20.
 - `FM_NOTIFICATIONS__AUTHORIZED_USER_IDS` is a Telegram user ID or a comma-separated list of IDs allowed to receive and review advertisements, for example `123456789` or `123456789,987654321`.
+- `FM_PROCESSING__INCLUDE_KEYWORDS` and `FM_PROCESSING__EXCLUDE_KEYWORDS` are JSON lists. `FM_PROCESSING__MAX_AGE_DAYS` and `FM_PROCESSING__MINIMUM_BUDGET` are optional filters.
+- `FM_BROWSER__ENABLED` controls Chromium startup. `FM_BROWSER__HEADLESS` defaults to true and `FM_BROWSER__CONCURRENCY` limits open browser contexts. No currently enabled source requires a browser.
 
 `config/keywords.yaml` and `config/sources.yaml` are human-editable configuration templates. Runtime settings currently load from environment variables and `.env`; YAML loading is not wired yet. Keep credentials, runtime databases, logs and Telegram session files local.
 
@@ -66,14 +70,14 @@ Copy `.env.example` to `.env` if no local configuration exists. The application 
 
 Application code is grouped under `app/`:
 
-- `app/main.py` initializes the local database and provides the CLI entry point.
+- `app/main.py` coordinates logging, schema initialization, collectors, bounded processing, notifications, bot polling, and resource shutdown.
 - `app/collectors/` contains the shared collector contract and source adapters for FL.ru, Kwork, YouDo and Telegram.
 - `app/browser/manager.py` owns shared headless-configurable Chromium lifecycle and isolated contexts.
 - `app/processing/` separates normalization, relevance filtering and content deduplication APIs.
 - `app/database/` contains SQLite lifecycle, repository exports and the migration package. Schema migrations are currently applied by `connection.py`.
 - `app/models/` defines immutable source, advertisement and notification batch records. Timestamps normalize to UTC; unknown dates and budgets are `None`.
 - `app/config.py` loads typed settings. `app/logging_config.py` configures console logging.
-- `app/bot/` contains Russian advertisement review handlers and keyboards. `app/services/notifications.py` persists batches and retries pending per-user deliveries. Collector scheduling remains a separate pending phase.
+- `app/bot/` contains Russian advertisement review handlers and keyboards. `app/services/notifications.py` persists batches and retries pending per-user deliveries. `app/services/scheduler.py` runs isolated collection cycles and bounded queue workers.
 - `tests/` contains isolated pytest tests using temporary databases and configuration fixtures.
 
 Collectors implement the shared `Collector` protocol and perform one collection pass. The application coordinates writes and owns collection scheduling and buffering.

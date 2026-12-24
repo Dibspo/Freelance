@@ -26,6 +26,7 @@ class BrowserConfig(BaseModel):
     headless: bool = True
     timeout_ms: PositiveInt = 30_000
     navigation_timeout_ms: PositiveInt = 30_000
+    max_contexts: PositiveInt = 2
     max_retries: int = Field(default=2, ge=0)
     retry_backoff_seconds: float = Field(default=0.2, ge=0, le=10)
 
@@ -78,6 +79,8 @@ class BrowserManager:
         """Create an independent context with configured timeouts."""
         async with self._lock:
             await self._start_locked()
+            if len(self._contexts) >= self.config.max_contexts:
+                raise RuntimeError("BrowserManager reached its configured context limit")
             assert self._browser is not None
             context = await self._browser.new_context(**options)
             context.set_default_timeout(self.config.timeout_ms)

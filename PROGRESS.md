@@ -1,7 +1,7 @@
 # Freelance Monitor progress
 
 ## Current objective
-Aiogram 3 review bot and persistent notification batches implemented and fixture-verified.
+Integrated asynchronous application lifecycle for collectors, bounded advertisement processing, SQLite, notifications, browser resources, and Aiogram bot.
 
 ## Completed tasks
 - Added schema migration 4 for notification batches, unique batch membership, per-user delivery state, and persistent review sessions.
@@ -16,18 +16,22 @@ Aiogram 3 review bot and persistent notification batches implemented and fixture
 - Made authorized Telegram IDs accept a single value, comma-separated values, or a JSON list; made dependency installation quiet in `start.bat`.
 - Added optional `FM_TELEGRAM_BOT_PROXY` for SOCKS5 only. One Aiogram session handles initial connection, polling and notifications. Startup retries temporary network errors and reports an actionable message after three attempts.
 - Added `HOST:PORT:LOGIN:PASSWORD` SOCKS5 proxy addresses. SOCKS5 URLs remain supported.
+- Added enabled-source, browser, keyword, age, minimum-budget, and processing-worker configuration.
+- Added independent collector cycles, bounded queue processing, notification recovery, and coordinated shutdown.
 
 ## Tasks in progress
 None.
 
 ## Pending tasks
-1. Integrate the collector scheduler and shared processing queue into the application lifecycle.
-2. Configure authorized reviewer IDs and a Telegram bot token in the deployment environment before live use.
+1. Configure Telegram bot and account credentials plus any proxy on a network that can reach Telegram.
+2. Configure authorized reviewer IDs and source selection before live operation.
 
 ## Architectural decisions
 - Batch memberships are immutable and each advertisement can appear in at most one notification batch.
 - Review state and the current user's position are persisted in SQLite; database state is authoritative if Telegram edits/deletes fail.
 - A user can have one active review session. Opening another batch does not replace an unfinished session.
+- Source failures are caught inside independent collector loops. Each source completes a pass before its next interval begins.
+- Browser startup is opt-in because the currently enabled FL RSS collector uses no browser. Browser contexts honor the configured concurrency cap.
 
 ## Verification and known issues
 - Full suite: 74 passed in 2.69 seconds.
@@ -35,10 +39,11 @@ None.
 - After startup retry and proxy changes: 83 tests passed in 2.71 seconds; `uv lock --check` passed. SOCKS5 configuration was verified with mocks.
 - After making SOCKS5 the only supported proxy: 86 tests passed in 2.63 seconds.
 - After adding `/start`: 88 tests passed in 2.60 seconds.
-- A direct HTTPS probe to `api.telegram.org:443` from Windows timed out. Live bot operation through an external proxy remains unverified until a proxy is configured.
+- After lifecycle integration, source scheduling, bounded processing and minimum-budget filtering: 89 tests passed in 2.52 seconds.
+- A direct HTTPS probe to `api.telegram.org:443` from Windows timed out. Live bot polling and Telethon collection cannot be verified here. No authorized bot token or Telethon session was supplied.
 - Tests cover batch creation/no-empty batches, restart recovery, duplicate status update prevention, authorization rejection, Russian formatting, confirmation and cancellation keyboards, and interested status persistence/button removal.
 - No live Telegram token or authorized user configuration was supplied, so real Bot API delivery was not attempted.
 - Telegram cannot provide exactly-once guarantees for a send whose response is lost after the message was accepted. Pending deliveries are retried, so this rare ambiguous failure can produce a duplicate notification.
 
 ## Exact next step
-Wire collector scheduling and advertisement processing into `app/main.py`; then verify a configured end-to-end local run with authorized Telegram settings.
+Run with configured Telegram bot and Telethon credentials plus permitted sources on a network with Telegram access. Kwork and YouDo currently return unavailable due documented access restrictions.

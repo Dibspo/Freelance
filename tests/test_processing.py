@@ -104,6 +104,24 @@ async def test_publication_cutoff_excludes_old_keeps_recent_and_missing_dates():
 
 
 @pytest.mark.asyncio
+async def test_minimum_budget_excludes_missing_and_lower_budgets():
+    output = [
+        item
+        async for item in process_advertisements(
+            records(
+                record(external_id="unknown", budget=None),
+                record(external_id="low", budget="99.99"),
+                record(external_id="meets", budget="100"),
+            ),
+            SOURCE,
+            ProcessingConfig(minimum_budget=100),
+            now=NOW,
+        )
+    ]
+    assert [item.external_id for item in output] == ["meets"]
+
+
+@pytest.mark.asyncio
 async def test_duplicate_content_across_sources_and_persisted_reviewed_content_is_skipped():
     base = normalize_advertisement(record(), SOURCE).content_hash
     repository = MemoryRepository({base})
