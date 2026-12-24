@@ -3,6 +3,12 @@
 ## Current objective
 Integrated asynchronous application lifecycle for collectors, bounded advertisement processing, SQLite, notifications, browser resources, and Aiogram bot.
 
+## Latest checkpoint
+- Updated Telethon settings to accept `TG_API_ID` and `TG_API_HASH`; the existing `FM_` spellings remain accepted.
+- Set the default Telethon session path to the project-root `telegram_session.session`. The provided file exists and session extensions are ignored by Git.
+- Verified the local `.env` loads both Telethon credentials and the bot token without printing their values.
+- Telegram collection is currently disabled in local settings and no `FM_TELEGRAM_SOURCES` list is configured. Live collection is pending source names and explicit enablement.
+
 ## Completed tasks
 - Added schema migration 4 for notification batches, unique batch membership, per-user delivery state, and persistent review sessions.
 - Added Russian batch/ad formatting and inline keyboards for Посмотреть/Скрыть, Интересно/Не интересно, and confirmation/cancel.
@@ -40,10 +46,11 @@ None.
 - After making SOCKS5 the only supported proxy: 86 tests passed in 2.63 seconds.
 - After adding `/start`: 88 tests passed in 2.60 seconds.
 - After lifecycle integration, source scheduling, bounded processing and minimum-budget filtering: 89 tests passed in 2.52 seconds.
-- A direct HTTPS probe to `api.telegram.org:443` from Windows timed out. Live bot polling and Telethon collection cannot be verified here. No authorized bot token or Telethon session was supplied.
+- After adding `TG_API_ID`/`TG_API_HASH` aliases and matching the existing session filename: 4 focused tests passed; the actual `.env` loaded both account credentials and the bot token, and the session file was found. Tests requiring pytest temporary directories are blocked by Windows `PermissionError` under the current sandbox.
+- A direct HTTPS probe to `api.telegram.org:443` from Windows timed out. Live bot polling and Telethon collection remain unverified. The current `.env` has credentials and the session file, but Telegram collection is disabled and no source list is configured.
 - Tests cover batch creation/no-empty batches, restart recovery, duplicate status update prevention, authorization rejection, Russian formatting, confirmation and cancellation keyboards, and interested status persistence/button removal.
-- No live Telegram token or authorized user configuration was supplied, so real Bot API delivery was not attempted.
+- No real Bot API delivery or authenticated Telethon connection was attempted during the latest configuration check.
 - Telegram cannot provide exactly-once guarantees for a send whose response is lost after the message was accepted. Pending deliveries are retried, so this rare ambiguous failure can produce a duplicate notification.
 
 ## Exact next step
-Run with configured Telegram bot and Telethon credentials plus permitted sources on a network with Telegram access. Kwork and YouDo currently return unavailable due documented access restrictions.
+Add accessible channel/chat usernames or IDs to `FM_TELEGRAM_SOURCES`, set `FM_SOURCES__TELEGRAM=true`, then run on a network that can reach Telegram. Kwork and YouDo currently return unavailable due documented access restrictions.

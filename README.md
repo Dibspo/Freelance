@@ -50,9 +50,9 @@ Copy `.env.example` to `.env` if no local configuration exists. The application 
 
 - `FM_DATABASE_PATH` defaults to `data/freelance_monitor.sqlite3`.
 - `FM_LOG_LEVEL` defaults to `INFO`.
-- `FM_TELEGRAM_API_ID`, `FM_TELEGRAM_API_HASH`, and `FM_TELEGRAM_BOT_TOKEN` are optional during foundation initialization.
+- `TG_API_ID` and `TG_API_HASH` (or `FM_TELEGRAM_API_ID` and `FM_TELEGRAM_API_HASH`) authenticate the Telethon client as your Telegram account. `FM_TELEGRAM_BOT_TOKEN` is for the separate Aiogram review bot.
 - `FM_TELEGRAM_BOT_PROXY` is an optional proxy address for Telegram Bot API requests.
-- `FM_TELEGRAM_SESSION_PATH` defaults to `data/telegram.session`.
+- `FM_TELEGRAM_SESSION_PATH` defaults to `telegram_session.session` in the project root. Session files are ignored by Git.
 - `FM_TELEGRAM_SOURCES` is a JSON list of Telegram usernames or peer IDs to monitor, for example `["@jobs_channel", "-1001234567890"]`. The authenticated account must already have access; the collector does not join chats.
 - `FM_SOURCES__FL_RU`, `FM_SOURCES__KWORK`, `FM_SOURCES__YOUDO`, and `FM_SOURCES__TELEGRAM` enable source collectors. FL.ru is enabled by default. Kwork and YouDo currently report their known access restrictions.
 - `FM_COLLECTION__INTERVAL_SECONDS` defaults to 300.

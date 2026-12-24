@@ -68,6 +68,21 @@ def test_telegram_source_list_uses_json_environment_value(monkeypatch):
     assert settings.telegram_sources == ("@jobs_channel", "-100123")
 
 
+def test_telethon_credentials_accept_short_env_names(monkeypatch):
+    monkeypatch.setenv("TG_API_ID", "12345")
+    monkeypatch.setenv("TG_API_HASH", "fixture-hash")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.telegram_api_id == 12345
+    assert settings.telegram_api_hash.get_secret_value() == "fixture-hash"
+
+
+def test_telegram_session_defaults_to_project_root_file():
+    settings = Settings(_env_file=None)
+    assert settings.telegram_session_path == Path("telegram_session.session")
+
+
 @pytest.mark.parametrize("model, field", [
     (CollectionConfig, "interval_seconds"),
     (CollectionConfig, "queue_capacity"),

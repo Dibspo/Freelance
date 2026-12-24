@@ -5,7 +5,15 @@ from typing import Annotated, Literal
 import json
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt, SecretStr, field_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    PositiveInt,
+    SecretStr,
+    field_validator,
+)
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -75,15 +83,22 @@ class Settings(BaseSettings):
         env_nested_delimiter="__",
         extra="ignore",
         hide_input_in_errors=True,
+        populate_by_name=True,
     )
 
     database_path: Path = Path("data/freelance_monitor.sqlite3")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
-    telegram_api_id: PositiveInt | None = None
-    telegram_api_hash: SecretStr | None = None
+    telegram_api_id: PositiveInt | None = Field(
+        default=None,
+        validation_alias=AliasChoices("FM_TELEGRAM_API_ID", "TG_API_ID"),
+    )
+    telegram_api_hash: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("FM_TELEGRAM_API_HASH", "TG_API_HASH"),
+    )
     telegram_bot_token: SecretStr | None = None
     telegram_bot_proxy: SecretStr | None = None
-    telegram_session_path: Path = Path("data/telegram.session")
+    telegram_session_path: Path = Path("telegram_session.session")
     telegram_sources: tuple[str, ...] = ()
     sources: SourcesConfig = Field(default_factory=SourcesConfig)
     browser: BrowserSettings = Field(default_factory=BrowserSettings)
