@@ -46,7 +46,7 @@ None.
 - After making SOCKS5 the only supported proxy: 86 tests passed in 2.63 seconds.
 - After adding `/start`: 88 tests passed in 2.60 seconds.
 - After lifecycle integration, source scheduling, bounded processing and minimum-budget filtering: 89 tests passed in 2.52 seconds.
-- After adding `TG_API_ID`/`TG_API_HASH` aliases and matching the existing session filename: 4 focused tests passed; the actual `.env` loaded both account credentials and the bot token, and the session file was found. Tests requiring pytest temporary directories are blocked by Windows `PermissionError` under the current sandbox.
+- After adding `TG_API_ID`/`TG_API_HASH` aliases and matching the existing session filename: 25 focused configuration and Telegram collector tests passed. The actual `.env` loaded both account credentials and the bot token, and the session file was found. Tests requiring pytest temporary directories are blocked by Windows `PermissionError` under the current sandbox, so the complete suite could not be rerun.
 - A direct HTTPS probe to `api.telegram.org:443` from Windows timed out. Live bot polling and Telethon collection remain unverified. The current `.env` has credentials and the session file, but Telegram collection is disabled and no source list is configured.
 - Tests cover batch creation/no-empty batches, restart recovery, duplicate status update prevention, authorization rejection, Russian formatting, confirmation and cancellation keyboards, and interested status persistence/button removal.
 - No real Bot API delivery or authenticated Telethon connection was attempted during the latest configuration check.
