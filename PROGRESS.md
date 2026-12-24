@@ -9,6 +9,7 @@ Aiogram 3 review bot and persistent notification batches implemented and fixture
 - Added authorized-user checks, callback UUID validation, idempotent status transitions, one active review per user, and recovery from persisted sessions.
 - Added periodic batch delivery with configurable interval and batch size. Delivery is tracked per authorized user and pending deliveries are retried.
 - Connected bot polling and notification loop to the application entry point when a bot token is configured.
+- Added an authorized `/start` handler with a Russian welcome message.
 - Documented `FM_NOTIFICATIONS__AUTHORIZED_USER_IDS`.
 - Added `requirements.txt` with runtime, build, and test dependencies matching `pyproject.toml`; documented pip installation.
 - Added `start.bat` for one-click Windows environment setup and startup, and documented first-run Telegram configuration.
@@ -33,6 +34,7 @@ None.
 - After startup configuration fixes: full suite 77 passed in 2.43 seconds; config tests 17 passed.
 - After startup retry and proxy changes: 83 tests passed in 2.71 seconds; `uv lock --check` passed. SOCKS5 configuration was verified with mocks.
 - After making SOCKS5 the only supported proxy: 86 tests passed in 2.63 seconds.
+- After adding `/start`: 88 tests passed in 2.60 seconds.
 - A direct HTTPS probe to `api.telegram.org:443` from Windows timed out. Live bot operation through an external proxy remains unverified until a proxy is configured.
 - Tests cover batch creation/no-empty batches, restart recovery, duplicate status update prevention, authorization rejection, Russian formatting, confirmation and cancellation keyboards, and interested status persistence/button removal.
 - No live Telegram token or authorized user configuration was supplied, so real Bot API delivery was not attempted.

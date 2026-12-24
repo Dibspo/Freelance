@@ -57,6 +57,25 @@ async def test_unauthorized_callback_is_rejected():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("user_id", "expected"),
+    [
+        (77, "Привет! Я буду присылать объявления для просмотра. Выберите «Посмотреть» в уведомлении, чтобы начать."),
+        (99, "У вас нет доступа к этому боту."),
+    ],
+)
+async def test_start_command_answers_authorized_and_unauthorized_users(user_id, expected):
+    router = create_review_router(MagicMock(), (77,))
+    handler = router.message.handlers[0].callback
+    message = MagicMock(from_user=MagicMock(id=user_id))
+    message.answer = AsyncMock()
+
+    await handler(message)
+
+    message.answer.assert_awaited_once_with(expected)
+
+
+@pytest.mark.asyncio
 async def test_not_interested_confirmation_and_cancel_restore_buttons():
     router = create_review_router(MagicMock(), (77,))
     handler = router.callback_query.handlers[1].callback

@@ -3,7 +3,8 @@
 from uuid import UUID
 
 from aiogram import Router
-from aiogram.types import CallbackQuery
+from aiogram.filters import CommandStart
+from aiogram.types import CallbackQuery, Message
 
 from ...database.review import ReviewRepository
 from ...models import ReviewStatus
@@ -13,6 +14,16 @@ from ..keyboards import batch_keyboard, confirm_keyboard, review_keyboard
 
 def create_review_router(repository: ReviewRepository, authorized_user_ids: tuple[int, ...]) -> Router:
     router = Router(name="advertisement-review")
+
+    @router.message(CommandStart())
+    async def start(message: Message) -> None:
+        if message.from_user.id not in authorized_user_ids:
+            await message.answer("У вас нет доступа к этому боту.")
+            return
+        await message.answer(
+            "Привет! Я буду присылать объявления для просмотра. "
+            "Выберите «Посмотреть» в уведомлении, чтобы начать."
+        )
 
     async def allowed(query: CallbackQuery) -> bool:
         if query.from_user.id in authorized_user_ids:
