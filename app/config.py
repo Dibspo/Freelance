@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     telegram_api_hash: SecretStr | None = None
     telegram_bot_token: SecretStr | None = None
     telegram_bot_proxy: SecretStr | None = None
+    telegram_bot_proxy_type: Literal["http", "socks5"] = "http"
     telegram_session_path: Path = Path("data/telegram.session")
     telegram_sources: tuple[str, ...] = ()
     collection: CollectionConfig = Field(default_factory=CollectionConfig)

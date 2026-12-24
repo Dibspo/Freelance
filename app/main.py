@@ -3,6 +3,9 @@
 import asyncio
 import contextlib
 import logging
+import re
+from typing import Literal
+from urllib.parse import quote
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.session.aiohttp import AiohttpSession
@@ -27,14 +30,27 @@ async def initialize(settings: Settings) -> None:
     logger.info("Local database initialized")
 
 
-def create_proxy_session(proxy_url: str) -> AiohttpSession:
+def create_proxy_session(
+    proxy_address: str, proxy_type: Literal["http", "socks5"] = "http",
+) -> AiohttpSession:
     try:
         from aiohttp_socks import ProxyConnectionError, ProxyError, ProxyTimeoutError
 
-        session = AiohttpSession(proxy=proxy_url)
+        if re.match(r"[A-Za-z][A-Za-z0-9+.-]*://", proxy_address):
+            session = AiohttpSession(proxy=proxy_address)
+        else:
+            fields = re.fullmatch(
+                r"(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9._-]+):([0-9]{1,5}):([^:]+):(.+)",
+                proxy_address,
+            )
+            if fields is None or not 1 <= int(fields[2]) <= 65535:
+                raise ValueError("Invalid proxy address")
+            host, port, login, password = fields.groups()
+            credentials = f"{quote(login, safe='')}:{quote(password, safe='')}"
+            session = AiohttpSession(proxy=f"{proxy_type}://{credentials}@{host}:{port}")
     except ValueError:
         raise BotStartupError(
-            "Invalid FM_TELEGRAM_BOT_PROXY. Use http://host:port or socks5://host:port."
+            "Invalid FM_TELEGRAM_BOT_PROXY. Use HOST:PORT:LOGIN:PASSWORD or a proxy URL."
         ) from None
     except (ImportError, RuntimeError):
         raise BotStartupError(
@@ -92,7 +108,9 @@ async def run_bot(settings: Settings) -> None:
     await initialize_database(settings.database_path)
     session = None
     if settings.telegram_bot_proxy is not None:
-        session = create_proxy_session(settings.telegram_bot_proxy.get_secret_value())
+        session = create_proxy_session(
+            settings.telegram_bot_proxy.get_secret_value(), settings.telegram_bot_proxy_type,
+        )
         logger.info("Telegram Bot API will use the configured proxy.")
     bot = Bot(settings.telegram_bot_token.get_secret_value(), session=session)
     try:

@@ -14,6 +14,7 @@ Aiogram 3 review bot and persistent notification batches implemented and fixture
 - Added `start.bat` for one-click Windows environment setup and startup, and documented first-run Telegram configuration.
 - Made authorized Telegram IDs accept a single value, comma-separated values, or a JSON list; made dependency installation quiet in `start.bat`.
 - Added optional `FM_TELEGRAM_BOT_PROXY` for HTTP CONNECT or SOCKS5. One Aiogram session handles initial connection, polling and notifications. Startup retries temporary network errors and reports an actionable message after three attempts.
+- Added `HOST:PORT:LOGIN:PASSWORD` proxy addresses. `FM_TELEGRAM_BOT_PROXY_TYPE` defaults to HTTP and can select SOCKS5. Existing proxy URLs remain supported.
 
 ## Tasks in progress
 None.
@@ -31,6 +32,7 @@ None.
 - Full suite: 74 passed in 2.69 seconds.
 - After startup configuration fixes: full suite 77 passed in 2.43 seconds; config tests 17 passed.
 - After startup retry and proxy changes: 83 tests passed in 2.71 seconds; `uv lock --check` passed. The local HTTP test proxy received `CONNECT api.telegram.org:443` and its rejection was reported as a sanitized network error. SOCKS5 configuration was verified with mocks.
+- After adding the credential format: 87 tests passed in 3.09 seconds. The local proxy received the expected authorization header for a password containing reserved URL characters.
 - A direct HTTPS probe to `api.telegram.org:443` from Windows timed out. Live bot operation through an external proxy remains unverified until a proxy is configured.
 - Tests cover batch creation/no-empty batches, restart recovery, duplicate status update prevention, authorization rejection, Russian formatting, confirmation and cancellation keyboards, and interested status persistence/button removal.
 - No live Telegram token or authorized user configuration was supplied, so real Bot API delivery was not attempted.
