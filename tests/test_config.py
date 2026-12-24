@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from freelance_monitor.config import Settings
+from freelance_monitor.config import CollectionConfig, NotificationConfig, Settings
 
 
 def test_defaults(monkeypatch):
@@ -32,3 +32,32 @@ def test_dotenv_and_environment_precedence(tmp_path, monkeypatch):
 def test_invalid_log_level():
     with pytest.raises(ValidationError):
         Settings(_env_file=None, log_level="INVALID")
+
+
+def test_processing_defaults():
+    assert CollectionConfig().interval_seconds == 300
+    assert CollectionConfig().queue_capacity == 100
+    assert NotificationConfig().interval_seconds == 900
+    assert NotificationConfig().batch_size == 20
+
+
+def test_nested_configuration(monkeypatch):
+    monkeypatch.setenv("FM_COLLECTION__INTERVAL_SECONDS", "60")
+    monkeypatch.setenv("FM_COLLECTION__QUEUE_CAPACITY", "5")
+    monkeypatch.setenv("FM_NOTIFICATIONS__BATCH_SIZE", "3")
+    settings = Settings(_env_file=None)
+    assert settings.collection.interval_seconds == 60
+    assert settings.collection.queue_capacity == 5
+    assert settings.notifications.batch_size == 3
+
+
+@pytest.mark.parametrize("model, field", [
+    (CollectionConfig, "interval_seconds"),
+    (CollectionConfig, "queue_capacity"),
+    (NotificationConfig, "interval_seconds"),
+    (NotificationConfig, "batch_size"),
+])
+@pytest.mark.parametrize("value", [0, -1])
+def test_processing_configuration_rejects_nonpositive_values(model, field, value):
+    with pytest.raises(ValidationError):
+        model(**{field: value})
