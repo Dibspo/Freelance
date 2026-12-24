@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from playwright.async_api import Error as PlaywrightError
 
-from freelance_monitor.browser_manager import BrowserConfig, BrowserManager
+from app.browser.manager import BrowserConfig, BrowserManager
 
 
 @pytest.mark.asyncio

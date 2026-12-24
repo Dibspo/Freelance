@@ -9,7 +9,7 @@ Install Python 3.12 and uv. From the repository root in PowerShell:
 ```powershell
 uv sync --locked --python 3.12
 uv run --locked python --version
-uv run --locked python -m freelance_monitor
+uv run --locked python -m app.main
 uv run --locked pytest
 ```
 
@@ -27,7 +27,7 @@ uv run --locked playwright install chromium
 
 ## Configuration
 
-Copy `.env.example` to `.env` if no local configuration exists. The application works with defaults. Existing unrelated dotenv entries are ignored. Environment variables override dotenv values.
+Copy `.env.example` to `.env` if no local configuration exists. The application works with defaults. Environment variables override dotenv values.
 
 - `FM_DATABASE_PATH` defaults to `data/freelance_monitor.sqlite3`.
 - `FM_LOG_LEVEL` defaults to `INFO`.
@@ -39,31 +39,24 @@ Copy `.env.example` to `.env` if no local configuration exists. The application 
 - `FM_NOTIFICATIONS__INTERVAL_SECONDS` defaults to 900.
 - `FM_NOTIFICATIONS__BATCH_SIZE` defaults to 20.
 
-Paths are relative to the working directory. Keep credentials, runtime databases, logs and Telegram session files local.
+`config/keywords.yaml` and `config/sources.yaml` are human-editable configuration templates. Runtime settings currently load from environment variables and `.env`; YAML loading is not wired yet. Keep credentials, runtime databases, logs and Telegram session files local.
 
 ## Architecture
 
-- `src/freelance_monitor/config.py` loads typed settings.
-- `browser_manager.py` owns a shared headless-configurable Chromium process, isolated contexts, navigation timeouts/retries and graceful asynchronous shutdown.
-- `models.py` defines immutable source, advertisement and notification batch records. All supplied timestamps must include a timezone and are normalized to UTC. Unknown publication times and budgets are represented by `None`.
-- `interfaces.py` defines the asynchronous collector and advertisement repository protocols. Collectors yield normalized advertisements incrementally. Repository identity is the combination of source platform, source name and external ID, with a global content hash preventing equivalent listings across sources. The application coordinates writes and owns collection scheduling and buffering.
-- `telegram_collector.py` uses Telethon's async client for configured peers, catches up from per-peer message checkpoints, handles new-message events, and can submit normalized messages to a caller-provided bounded `asyncio.Queue`. Session files default to the ignored `data/` directory. Live authentication requires an already-authorized local Telethon session.
-- `fl_collector.py` reads the public RSS listing feed shown by FL.ru's projects page at `https://www.fl.ru/rss/all.xml`. It bypasses proxy settings, verifies TLS against certifi's CA bundle, and uses local fixture tests plus a direct live feed check.
-- `kwork_collector.py` and `youdo_collector.py` report the source as unavailable. Kwork's terms prohibit automated collection. YouDo has no identified public task feed/API and its robots.txt excludes `/jobs`.
-- `logging_config.py` configures standard-library console logging.
-- `database.py` manages asynchronous SQLite connections, WAL initialization and foreign key enforcement. Callers control transaction commits.
-- `__main__.py` provides a synchronous CLI around an asynchronous initialization routine. Initialization creates the local database and exits.
-- `tests/` contains isolated pytest tests using temporary databases and configuration files.
+Application code is grouped under `app/`:
 
-Use the browser manager as an async context manager; contexts remain independent and can host pages concurrently:
+- `app/main.py` initializes the local database and provides the CLI entry point.
+- `app/collectors/` contains the shared collector contract and source adapters for FL.ru, Kwork, YouDo and Telegram.
+- `app/browser/manager.py` owns shared headless-configurable Chromium lifecycle and isolated contexts.
+- `app/processing/` separates normalization, relevance filtering and content deduplication APIs.
+- `app/database/` contains SQLite lifecycle, repository exports and the migration package. Schema migrations are currently applied by `connection.py`.
+- `app/models/` defines immutable source, advertisement and notification batch records. Timestamps normalize to UTC; unknown dates and budgets are `None`.
+- `app/config.py` loads typed settings. `app/logging_config.py` configures console logging.
+- `app/bot/` and `app/services/` establish package locations for bot handlers, scheduling and notifications. Those runtime components are not implemented yet.
+- `tests/` contains isolated pytest tests using temporary databases and configuration fixtures.
 
-```python
-from freelance_monitor.browser_manager import BrowserConfig, BrowserManager
+Collectors implement the shared `Collector` protocol and perform one collection pass. The application coordinates writes and owns collection scheduling and buffering.
 
-async with BrowserManager(BrowserConfig(headless=True)) as browser:
-    async with browser.context() as context:
-        page = await context.new_page()
-        await browser.goto(page, "https://example.com")
-```
+The FL.ru collector reads the public RSS feed at `https://www.fl.ru/rss/all.xml`. Kwork and YouDo report unavailable sources due to access restrictions and lack of a documented permitted public feed. Telegram uses Telethon for explicitly configured peers already accessible to the authorized account, with persistent per-chat checkpoints. Live authentication requires a local authorized session.
 
 The application targets Python 3.12 on Windows and future Ubuntu ARM64. The foundation makes no network requests during startup. See `PLAN.md` for subsequent phases.

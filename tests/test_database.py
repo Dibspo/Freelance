@@ -1,8 +1,8 @@
 import pytest
 
-from freelance_monitor.__main__ import initialize
-from freelance_monitor.config import Settings
-from freelance_monitor.database import initialize_database, open_database
+from app.main import initialize
+from app.config import Settings
+from app.database.connection import initialize_database, open_database
 
 
 @pytest.mark.asyncio

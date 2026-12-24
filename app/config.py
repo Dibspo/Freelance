@@ -1,4 +1,4 @@
-"""Application configuration loaded from environment and local dotenv."""
+﻿"""Application configuration loaded from environment and local dotenv."""
 
 from pathlib import Path
 from typing import Literal

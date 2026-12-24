@@ -4,10 +4,10 @@ import asyncio
 
 import pytest
 
-from freelance_monitor.errors import SourceUnavailableError
-from freelance_monitor.fl_collector import FlCollector
-from freelance_monitor.kwork_collector import KworkCollector
-from freelance_monitor.youdo_collector import YouDoCollector
+from app.errors import SourceUnavailableError
+from app.collectors.fl import FlCollector
+from app.collectors.kwork import KworkCollector
+from app.collectors.youdo import YouDoCollector
 
 
 @pytest.mark.asyncio

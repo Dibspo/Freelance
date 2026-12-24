@@ -2,8 +2,8 @@
 
 import pytest
 
-from freelance_monitor.errors import SourceUnavailableError
-from freelance_monitor.kwork_collector import KworkCollector
+from app.errors import SourceUnavailableError
+from app.collectors.kwork import KworkCollector
 
 
 def test_kwork_collector_exposes_its_source() -> None:

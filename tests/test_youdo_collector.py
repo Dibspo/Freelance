@@ -2,8 +2,8 @@
 
 import pytest
 
-from freelance_monitor.errors import SourceUnavailableError
-from freelance_monitor.youdo_collector import YouDoCollector
+from app.errors import SourceUnavailableError
+from app.collectors.youdo import YouDoCollector
 
 
 def test_youdo_collector_exposes_its_source() -> None:

@@ -5,8 +5,8 @@ from uuid import uuid4
 import aiosqlite
 import pytest
 
-from freelance_monitor.database import SQLiteAdvertisementRepository, initialize_database, open_database
-from freelance_monitor.models import Advertisement, ReviewStatus, Source
+from app.database.connection import SQLiteAdvertisementRepository, initialize_database, open_database
+from app.models import Advertisement, ReviewStatus, Source
 
 
 def make_advertisement(**overrides):

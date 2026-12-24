@@ -1,4 +1,4 @@
-"""YouDo collection status.
+﻿"""YouDo collection status.
 
 YouDo does not document a public task-listing API or feed. Its published
 robots.txt also disallows ``/jobs`` and query-string URLs for all crawlers.
@@ -7,8 +7,8 @@ This module therefore avoids making requests to listing pages or private APIs.
 
 from collections.abc import AsyncIterator
 
-from .errors import SourceUnavailableError
-from .models import Advertisement, Source
+from ..errors import SourceUnavailableError
+from ..models import Advertisement, Source
 
 
 class YouDoCollector:

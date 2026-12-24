@@ -1,4 +1,4 @@
-"""Kwork collection status.
+﻿"""Kwork collection status.
 
 Kwork's published terms prohibit automated collection, so this module does
 not make network requests or attempt to read listings.
@@ -6,8 +6,8 @@ not make network requests or attempt to read listings.
 
 from collections.abc import AsyncIterator
 
-from .errors import SourceUnavailableError
-from .models import Advertisement, Source
+from ..errors import SourceUnavailableError
+from ..models import Advertisement, Source
 
 
 class KworkCollector:

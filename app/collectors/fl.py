@@ -1,4 +1,4 @@
-"""Collector for FL.ru's publicly advertised RSS listing feed."""
+﻿"""Collector for FL.ru's publicly advertised RSS listing feed."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -11,9 +11,9 @@ from xml.etree import ElementTree
 
 import certifi
 
-from .errors import SourceUnavailableError
-from .models import Advertisement, Source
-from .processing import normalize_advertisement
+from ..errors import SourceUnavailableError
+from ..models import Advertisement, Source
+from ..processing import normalize_advertisement
 
 
 DEFAULT_FEED_URL = "https://www.fl.ru/rss/all.xml"

@@ -2,8 +2,8 @@ from collections.abc import AsyncIterator
 
 import pytest
 
-from freelance_monitor.interfaces import Collector
-from freelance_monitor.models import Advertisement, Source
+from app.collectors.base import Collector
+from app.models import Advertisement, Source
 
 
 class ExampleCollector:

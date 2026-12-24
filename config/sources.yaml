@@ -1,0 +1,11 @@
+﻿# Enable only sources that have a permitted collection interface.
+sources:
+  - name: fl.ru
+    enabled: true
+    interval_seconds: 300
+  - name: kwork.com
+    enabled: false
+    interval_seconds: 300
+  - name: youdo.com
+    enabled: false
+    interval_seconds: 300

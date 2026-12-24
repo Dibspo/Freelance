@@ -1,4 +1,4 @@
-"""Shared asynchronous Chromium lifecycle with isolated browser contexts."""
+﻿"""Shared asynchronous Chromium lifecycle with isolated browser contexts."""
 
 import asyncio
 from collections.abc import AsyncIterator

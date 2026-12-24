@@ -4,9 +4,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from freelance_monitor.errors import SourceUnavailableError
-from freelance_monitor.fl_collector import FlCollector
-from freelance_monitor.processing import content_digest
+from app.errors import SourceUnavailableError
+from app.collectors.fl import FlCollector
+from app.processing import content_digest
 
 
 RSS_FIXTURE = b"""<?xml version="1.0" encoding="UTF-8"?>

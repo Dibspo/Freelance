@@ -1,4 +1,4 @@
-"""Validated, platform-neutral domain models."""
+﻿"""Validated, platform-neutral domain models."""
 
 from datetime import UTC, datetime
 from decimal import Decimal

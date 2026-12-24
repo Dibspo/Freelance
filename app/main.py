@@ -1,11 +1,11 @@
-"""Local initialization entry point."""
+﻿"""Local initialization entry point."""
 
 import asyncio
 import logging
 
-from freelance_monitor.config import Settings
-from freelance_monitor.database import initialize_database
-from freelance_monitor.logging_config import configure_logging
+from app.config import Settings
+from app.database.connection import initialize_database
+from app.logging_config import configure_logging
 
 logger = logging.getLogger(__name__)
 

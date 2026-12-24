@@ -1,4 +1,4 @@
-"""Asynchronous, checkpointed Telegram message collection through Telethon."""
+﻿"""Asynchronous, checkpointed Telegram message collection through Telethon."""
 
 import asyncio
 import logging
@@ -12,12 +12,12 @@ from typing import Any, Protocol
 from telethon import TelegramClient, errors, events, utils
 from telethon.tl.types import Channel
 
-from .config import Settings
-from .database import open_database
-from .errors import SourceUnavailableError
-from .interfaces import Collector
-from .models import Advertisement, Source
-from .processing import content_digest, normalize_text
+from ..config import Settings
+from ..database.connection import open_database
+from ..errors import SourceUnavailableError
+from .base import Collector
+from ..models import Advertisement, Source
+from ..processing import content_digest, normalize_text
 
 logger = logging.getLogger(__name__)
 

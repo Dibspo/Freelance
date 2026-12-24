@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from freelance_monitor.models import Advertisement, NotificationBatch, ReviewStatus, Source
+from app.models import Advertisement, NotificationBatch, ReviewStatus, Source
 
 
 @pytest.fixture

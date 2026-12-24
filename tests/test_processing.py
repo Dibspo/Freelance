@@ -3,8 +3,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from freelance_monitor.models import Source
-from freelance_monitor.processing import (
+from app.models import Source
+from app.processing import (
     ProcessingConfig,
     content_digest,
     normalize_advertisement,

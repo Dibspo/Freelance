@@ -1,10 +1,10 @@
-"""Async contracts shared by future application components."""
+﻿"""Async contracts shared by future application components."""
 
 from collections.abc import AsyncIterator
 from typing import Protocol
 from uuid import UUID
 
-from .models import Advertisement, ReviewStatus, Source, UtcDatetime
+from ..models import Advertisement, ReviewStatus, Source, UtcDatetime
 
 
 class Collector(Protocol):

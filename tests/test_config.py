@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from freelance_monitor.config import CollectionConfig, NotificationConfig, Settings
+from app.config import CollectionConfig, NotificationConfig, Settings
 
 
 def test_defaults(monkeypatch):

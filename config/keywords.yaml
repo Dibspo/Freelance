@@ -1,0 +1,4 @@
+﻿# Optional exact phrases that must appear in an advertisement.
+include: []
+exclude: []
+max_age_days: null

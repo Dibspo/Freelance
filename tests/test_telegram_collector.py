@@ -8,12 +8,12 @@ from types import SimpleNamespace
 import pytest
 from telethon import errors
 
-import freelance_monitor.telegram_collector as telegram_module
-from freelance_monitor.config import Settings
-from freelance_monitor.database import initialize_database
-from freelance_monitor.errors import SourceUnavailableError
-from freelance_monitor.models import Source
-from freelance_monitor.telegram_collector import (
+import app.collectors.telegram as telegram_module
+from app.config import Settings
+from app.database.connection import initialize_database
+from app.errors import SourceUnavailableError
+from app.models import Source
+from app.collectors.telegram import (
     SQLiteTelegramCheckpointStore,
     TelegramCollector,
     TelegramSourceConfig,

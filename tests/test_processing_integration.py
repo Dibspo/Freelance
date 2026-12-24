@@ -3,9 +3,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from freelance_monitor.database import SQLiteAdvertisementRepository, initialize_database
-from freelance_monitor.models import ReviewStatus, Source
-from freelance_monitor.processing import ProcessingConfig, process_advertisements
+from app.database.connection import SQLiteAdvertisementRepository, initialize_database
+from app.models import ReviewStatus, Source
+from app.processing import ProcessingConfig, process_advertisements
 
 
 async def one_record(*, external_id: str, url: str) -> AsyncIterator[dict[str, str]]:

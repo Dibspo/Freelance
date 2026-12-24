@@ -1,0 +1,1 @@
+﻿"""Freelance Monitor application package."""
