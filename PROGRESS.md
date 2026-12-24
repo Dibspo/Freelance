@@ -10,6 +10,7 @@ Aiogram 3 review bot and persistent notification batches implemented and fixture
 - Added periodic batch delivery with configurable interval and batch size. Delivery is tracked per authorized user and pending deliveries are retried.
 - Connected bot polling and notification loop to the application entry point when a bot token is configured.
 - Documented `FM_NOTIFICATIONS__AUTHORIZED_USER_IDS`.
+- Added `requirements.txt` with runtime, build, and test dependencies matching `pyproject.toml`; documented pip installation.
 
 ## Tasks in progress
 None for this objective.

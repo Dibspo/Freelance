@@ -25,6 +25,8 @@ The project uses `pyproject.toml` and `uv.lock` for dependencies. Install Chromi
 uv run --locked playwright install chromium
 ```
 
+For pip-based setup, install the dependencies from `requirements.txt` with `python -m pip install -r requirements.txt`.
+
 ## Configuration
 
 Copy `.env.example` to `.env` if no local configuration exists. The application works with defaults. Environment variables override dotenv values.
