@@ -4,14 +4,14 @@ Local asynchronous foundation for a freelance advertisement monitor. The planned
 
 ## Development on Windows
 
-### Самый простой запуск
+### Quick start
 
-1. Установите Python 3.12.
-2. Дважды щёлкните `start.bat` в папке проекта.
-3. При первом запуске скрипт подготовит окружение, установит зависимости и создаст `.env` из шаблона.
-4. Чтобы запустить Telegram-бота, откройте `.env`, укажите `FM_TELEGRAM_BOT_TOKEN` и `FM_NOTIFICATIONS__AUTHORIZED_USER_IDS`, затем снова запустите `start.bat`.
+1. Install Python 3.12.
+2. Double-click `start.bat` in the project folder.
+3. On the first run, the script creates the environment, installs dependencies, and creates `.env` from the template.
+4. To run the Telegram bot, set `FM_TELEGRAM_BOT_TOKEN` and `FM_NOTIFICATIONS__AUTHORIZED_USER_IDS` in `.env`, then run `start.bat` again.
 
-Если токен не указан, приложение только создаст локальную базу данных и завершится. Коллекторное расписание пока не подключено.
+Without a bot token, the app only initializes the local database and exits. Collector scheduling is not connected yet.
 
 Install Python 3.12 and uv. From the repository root in PowerShell:
 

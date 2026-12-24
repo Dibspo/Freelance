@@ -3,35 +3,46 @@ setlocal
 cd /d "%~dp0"
 
 if not exist ".venv312\Scripts\python.exe" (
-    echo Создаю окружение Python 3.12...
+    echo Creating Python 3.12 environment...
     where py >nul 2>nul
     if errorlevel 1 (
-        echo Не найден Python Launcher. Установите Python 3.12 и запустите start.bat снова.
+        echo Python Launcher was not found. Install Python 3.12 and run start.bat again.
         pause
         exit /b 1
     )
     py -3.12 -m venv .venv312
     if errorlevel 1 (
-        echo Не удалось создать окружение Python 3.12.
+        echo Failed to create the Python 3.12 environment.
         pause
         exit /b 1
     )
 )
 
-echo Проверяю и устанавливаю зависимости...
+".venv312\Scripts\python.exe" -m pip --version >nul 2>nul
+if errorlevel 1 (
+    echo pip is missing. Restoring it...
+    ".venv312\Scripts\python.exe" -m ensurepip --upgrade
+    if errorlevel 1 (
+        echo Failed to restore pip. Delete .venv312 and run start.bat again.
+        pause
+        exit /b 1
+    )
+)
+
+echo Installing dependencies...
 ".venv312\Scripts\python.exe" -m pip install -r requirements.txt
 if errorlevel 1 (
-    echo Не удалось установить зависимости. Проверьте подключение к интернету.
+    echo Failed to install dependencies. Check your internet connection.
     pause
     exit /b 1
 )
 
 if not exist ".env" (
     copy ".env.example" ".env" >nul
-    echo Создан файл .env из шаблона. Для Telegram-бота добавьте токен и ID пользователя.
+    echo Created .env from the template. Add the bot token and authorized user IDs to run the Telegram bot.
 )
 
-echo Запускаю Freelance Monitor...
+echo Starting Freelance Monitor...
 ".venv312\Scripts\python.exe" -m app.main
-if errorlevel 1 echo Приложение завершилось с ошибкой.
+if errorlevel 1 echo Freelance Monitor exited with an error.
 pause
