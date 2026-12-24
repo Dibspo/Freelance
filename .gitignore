@@ -35,3 +35,4 @@ PLAN.md
 PROGRESS.md# Runtime logs are local. Keep the directory but ignore log files.
 logs/*.log
 .pytest*
+PROGRESS.md
