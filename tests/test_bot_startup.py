@@ -1,9 +1,7 @@
 import asyncio
-from base64 import b64encode
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from aiogram import Bot
 from aiogram.exceptions import TelegramNetworkError, TelegramUnauthorizedError
 from aiogram.methods import GetMe
 
@@ -24,7 +22,6 @@ def startup_dependencies(monkeypatch):
     monkeypatch.setattr(startup, "notification_loop", AsyncMock())
     monkeypatch.setattr(startup.asyncio, "sleep", AsyncMock())
     monkeypatch.delenv("FM_TELEGRAM_BOT_PROXY", raising=False)
-    monkeypatch.delenv("FM_TELEGRAM_BOT_PROXY_TYPE", raising=False)
     settings = Settings(
         _env_file=None,
         telegram_bot_token="fixture-token",
@@ -81,7 +78,6 @@ async def test_bot_uses_proxy_session_for_polling_and_notifications(
 ):
     settings, bot, dispatcher = startup_dependencies
     monkeypatch.setenv("FM_TELEGRAM_BOT_PROXY", proxy_address)
-    monkeypatch.setenv("FM_TELEGRAM_BOT_PROXY_TYPE", "socks5")
     settings = Settings(
         _env_file=None,
         telegram_bot_token="fixture-token",
@@ -113,6 +109,7 @@ async def test_bot_uses_proxy_session_for_polling_and_notifications(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("proxy_address", [
     "invalid://fixture-secret@127.0.0.1:1080",
+    "http://fixture-user:fixture-secret@127.0.0.1:1080",
     "127.0.0.1:65536:fixture-user:fixture-secret",
     "127.0.0.1:1080::fixture-secret",
 ])
@@ -133,47 +130,6 @@ async def test_invalid_proxy_does_not_fall_back_to_direct_connection(
     assert "fixture-secret" not in str(error.value)
     startup.Bot.assert_not_called()
     bot.me.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("with_credentials", [False, True])
-async def test_http_proxy_receives_telegram_connect_request(with_credentials):
-    requests: list[bytes] = []
-
-    async def reject_tunnel(reader, writer):
-        try:
-            requests.append(await reader.readuntil(b"\r\n\r\n"))
-            writer.write(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
-            await writer.drain()
-        finally:
-            writer.close()
-            await writer.wait_closed()
-
-    server = await asyncio.start_server(reject_tunnel, "127.0.0.1", 0)
-    async with server:
-        port = server.sockets[0].getsockname()[1]
-        password = "fixture://password@?#"
-        if with_credentials:
-            proxy_address = f"127.0.0.1:{port}:fixture-user:{password}"
-        else:
-            proxy_address = f"http://127.0.0.1:{port}"
-        session = startup.create_proxy_session(proxy_address)
-        bot = Bot("123456:fixture-token", session=session)
-        try:
-            with pytest.raises(TelegramNetworkError, match="Telegram proxy request failed"):
-                async with asyncio.timeout(3):
-                    await bot.me()
-        finally:
-            await session.close()
-
-    assert len(requests) == 1
-    assert requests[0].startswith(b"CONNECT api.telegram.org:443 HTTP/1.1\r\n")
-    if with_credentials:
-        credentials = b64encode(f"fixture-user:{password}".encode("ascii"))
-        headers = dict(line.split(b": ", 1) for line in requests[0].splitlines()[1:] if line)
-        assert next(
-            value for name, value in headers.items() if name.lower() == b"proxy-authorization"
-        ) == b"Basic " + credentials
 
 
 @pytest.mark.asyncio
