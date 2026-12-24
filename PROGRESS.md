@@ -1,33 +1,33 @@
-﻿# Freelance Monitor progress
+# Freelance Monitor progress
 
 ## Current objective
-Reorganized the application into the requested `app/` structure. Implementation and verification are complete.
+Aiogram 3 review bot and persistent notification batches implemented and fixture-verified.
 
 ## Completed tasks
-- Moved application entry point, collectors, browser manager, settings, models, and logging into `app/` packages.
-- Split processing into normalization, relevance filtering, and content deduplication modules.
-- Split SQLite connection/schema lifecycle and repository implementation into separate modules. The migrations package exists; schema migration statements remain inline in `connection.py` for now.
-- Added `config/keywords.yaml` and `config/sources.yaml` templates, a tracked `logs/` placeholder, and package locations for bot and service components that remain pending implementation.
-- Updated test imports, README, project entry point, and setuptools package discovery to use `app`.
+- Added schema migration 4 for notification batches, unique batch membership, per-user delivery state, and persistent review sessions.
+- Added Russian batch/ad formatting and inline keyboards for Посмотреть/Скрыть, Интересно/Не интересно, and confirmation/cancel.
+- Added authorized-user checks, callback UUID validation, idempotent status transitions, one active review per user, and recovery from persisted sessions.
+- Added periodic batch delivery with configurable interval and batch size. Delivery is tracked per authorized user and pending deliveries are retried.
+- Connected bot polling and notification loop to the application entry point when a bot token is configured.
+- Documented `FM_NOTIFICATIONS__AUTHORIZED_USER_IDS`.
 
 ## Tasks in progress
-None.
+None for this objective.
 
 ## Pending tasks
-1. Implement application lifecycle/scheduler to run configured collectors and route the shared queue into processing.
-2. Implement Telegram bot handlers, notification formatting, batching, and delivery.
-3. Wire YAML configuration loading if those templates are intended to drive runtime settings.
+1. Integrate the collector scheduler and shared processing queue into the application lifecycle.
+2. Configure authorized reviewer IDs and a Telegram bot token in the deployment environment before live use.
 
 ## Architectural decisions
-- Use the requested root-level `app/` Python package.
-- Keep collectors one-pass and preserve existing shared contracts.
-- Preserve collector, processing, database, and configuration behavior during structural refactoring.
+- Batch memberships are immutable and each advertisement can appear in at most one notification batch.
+- Review state and the current user's position are persisted in SQLite; database state is authoritative if Telegram edits/deletes fail.
+- A user can have one active review session. Opening another batch does not replace an unfinished session.
 
 ## Verification and known issues
-- Full suite: 69 passed in 2.24 seconds.
-- `git diff --check`: clean.
-- Existing tests are fixture-based; live Telegram authentication remains unverified because no authorized session was provided.
-- Git push to the configured GitHub destination remains blocked by the earlier automatic approval review pending confirmation of the exact destination.
+- Full suite: 74 passed in 2.69 seconds.
+- Tests cover batch creation/no-empty batches, restart recovery, duplicate status update prevention, authorization rejection, Russian formatting, confirmation and cancellation keyboards, and interested status persistence/button removal.
+- No live Telegram token or authorized user configuration was supplied, so real Bot API delivery was not attempted.
+- Telegram cannot provide exactly-once guarantees for a send whose response is lost after the message was accepted. Pending deliveries are retried, so this rare ambiguous failure can produce a duplicate notification.
 
 ## Exact next step
-Continue with the planned application lifecycle and scheduler integration.
+Wire collector scheduling and advertisement processing into `app/main.py`; then verify a configured end-to-end local run with authorized Telegram settings.

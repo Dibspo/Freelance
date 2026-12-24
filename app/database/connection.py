@@ -14,7 +14,7 @@ from ..collectors.base import AdvertisementRepository as AdvertisementRepository
 from ..models import Advertisement, ReviewStatus, Source, UtcDatetime
 
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 _WRITE_LOCKS: dict[Path, asyncio.Lock] = {}
 
 
@@ -115,6 +115,46 @@ async def _migrate(connection: aiosqlite.Connection) -> None:
         await connection.execute(
             "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
             (3, datetime.now(UTC).isoformat()),
+        )
+    if version < 4:
+        await connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS notification_batches (
+                id TEXT PRIMARY KEY,
+                created_at TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'PENDING'
+                    CHECK (status IN ('PENDING', 'SENT')),
+                chat_id INTEGER,
+                message_id INTEGER
+            );
+            CREATE TABLE IF NOT EXISTS notification_batch_ads (
+                batch_id TEXT NOT NULL REFERENCES notification_batches(id),
+                advertisement_id TEXT NOT NULL UNIQUE REFERENCES advertisements(id),
+                position INTEGER NOT NULL,
+                PRIMARY KEY (batch_id, advertisement_id)
+            );
+            CREATE TABLE IF NOT EXISTS review_sessions (
+                user_id INTEGER PRIMARY KEY,
+                batch_id TEXT NOT NULL REFERENCES notification_batches(id),
+                advertisement_id TEXT NOT NULL REFERENCES advertisements(id),
+                position INTEGER NOT NULL,
+                chat_id INTEGER,
+                message_id INTEGER,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS batch_deliveries (
+                batch_id TEXT NOT NULL REFERENCES notification_batches(id),
+                user_id INTEGER NOT NULL,
+                chat_id INTEGER,
+                message_id INTEGER,
+                status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','SENT')),
+                PRIMARY KEY(batch_id, user_id)
+            );
+            """
+        )
+        await connection.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+            (4, datetime.now(UTC).isoformat()),
         )
     await connection.commit()
 

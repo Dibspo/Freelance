@@ -19,6 +19,7 @@ class NotificationConfig(BaseModel):
 
     interval_seconds: PositiveInt = 900
     batch_size: PositiveInt = 20
+    authorized_user_ids: tuple[int, ...] = ()
 
 
 class Settings(BaseSettings):

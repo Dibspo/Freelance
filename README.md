@@ -38,6 +38,7 @@ Copy `.env.example` to `.env` if no local configuration exists. The application 
 - `FM_COLLECTION__QUEUE_CAPACITY` defaults to 100.
 - `FM_NOTIFICATIONS__INTERVAL_SECONDS` defaults to 900.
 - `FM_NOTIFICATIONS__BATCH_SIZE` defaults to 20.
+- `FM_NOTIFICATIONS__AUTHORIZED_USER_IDS` is a JSON list of Telegram user IDs allowed to receive and review advertisements, for example `[123456789]`.
 
 `config/keywords.yaml` and `config/sources.yaml` are human-editable configuration templates. Runtime settings currently load from environment variables and `.env`; YAML loading is not wired yet. Keep credentials, runtime databases, logs and Telegram session files local.
 
@@ -52,7 +53,7 @@ Application code is grouped under `app/`:
 - `app/database/` contains SQLite lifecycle, repository exports and the migration package. Schema migrations are currently applied by `connection.py`.
 - `app/models/` defines immutable source, advertisement and notification batch records. Timestamps normalize to UTC; unknown dates and budgets are `None`.
 - `app/config.py` loads typed settings. `app/logging_config.py` configures console logging.
-- `app/bot/` and `app/services/` establish package locations for bot handlers, scheduling and notifications. Those runtime components are not implemented yet.
+- `app/bot/` contains Russian advertisement review handlers and keyboards. `app/services/notifications.py` persists batches and retries pending per-user deliveries. Collector scheduling remains a separate pending phase.
 - `tests/` contains isolated pytest tests using temporary databases and configuration fixtures.
 
 Collectors implement the shared `Collector` protocol and perform one collection pass. The application coordinates writes and owns collection scheduling and buffering.
