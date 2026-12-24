@@ -30,7 +30,7 @@ if errorlevel 1 (
 )
 
 echo Installing dependencies...
-".venv312\Scripts\python.exe" -m pip install -r requirements.txt
+".venv312\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -r requirements.txt
 if errorlevel 1 (
     echo Failed to install dependencies. Check your internet connection.
     pause

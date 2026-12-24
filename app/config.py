@@ -1,10 +1,11 @@
 ﻿"""Application configuration loaded from environment and local dotenv."""
 
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
+import json
 
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class CollectionConfig(BaseModel):
@@ -19,7 +20,22 @@ class NotificationConfig(BaseModel):
 
     interval_seconds: PositiveInt = 900
     batch_size: PositiveInt = 20
-    authorized_user_ids: tuple[int, ...] = ()
+    authorized_user_ids: Annotated[tuple[int, ...], NoDecode] = ()
+
+    @field_validator("authorized_user_ids", mode="before")
+    @classmethod
+    def parse_authorized_user_ids(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+            if not value:
+                return ()
+            if value.startswith("["):
+                value = json.loads(value)
+            else:
+                value = value.split(",")
+        if isinstance(value, (list, tuple)):
+            return tuple(int(item) for item in value if str(item).strip())
+        return value
 
 
 class Settings(BaseSettings):

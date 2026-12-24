@@ -12,6 +12,7 @@ Aiogram 3 review bot and persistent notification batches implemented and fixture
 - Documented `FM_NOTIFICATIONS__AUTHORIZED_USER_IDS`.
 - Added `requirements.txt` with runtime, build, and test dependencies matching `pyproject.toml`; documented pip installation.
 - Added `start.bat` for one-click Windows environment setup and startup, and documented first-run Telegram configuration.
+- Made authorized Telegram IDs accept a single value, comma-separated values, or a JSON list; made dependency installation quiet in `start.bat`.
 
 ## Tasks in progress
 None for this objective.
@@ -27,6 +28,7 @@ None for this objective.
 
 ## Verification and known issues
 - Full suite: 74 passed in 2.69 seconds.
+- After startup configuration fixes: full suite 77 passed in 2.43 seconds; config tests 17 passed.
 - Tests cover batch creation/no-empty batches, restart recovery, duplicate status update prevention, authorization rejection, Russian formatting, confirmation and cancellation keyboards, and interested status persistence/button removal.
 - No live Telegram token or authorized user configuration was supplied, so real Bot API delivery was not attempted.
 - Telegram cannot provide exactly-once guarantees for a send whose response is lost after the message was accepted. Pending deliveries are retried, so this rare ambiguous failure can produce a duplicate notification.

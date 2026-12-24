@@ -29,6 +29,15 @@ def test_dotenv_and_environment_precedence(tmp_path, monkeypatch):
     assert "sample-secret" not in repr(settings)
 
 
+@pytest.mark.parametrize("raw, expected", [("123456789", (123456789,)),
+                                             ("123456789, 987654321", (123456789, 987654321)),
+                                             ("[123456789,987654321]", (123456789, 987654321))])
+def test_authorized_user_ids_accept_common_env_formats(monkeypatch, raw, expected):
+    monkeypatch.setenv("FM_NOTIFICATIONS__AUTHORIZED_USER_IDS", raw)
+    settings = Settings(_env_file=None)
+    assert settings.notifications.authorized_user_ids == expected
+
+
 def test_invalid_log_level():
     with pytest.raises(ValidationError):
         Settings(_env_file=None, log_level="INVALID")

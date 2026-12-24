@@ -49,7 +49,7 @@ Copy `.env.example` to `.env` if no local configuration exists. The application 
 - `FM_COLLECTION__QUEUE_CAPACITY` defaults to 100.
 - `FM_NOTIFICATIONS__INTERVAL_SECONDS` defaults to 900.
 - `FM_NOTIFICATIONS__BATCH_SIZE` defaults to 20.
-- `FM_NOTIFICATIONS__AUTHORIZED_USER_IDS` is a JSON list of Telegram user IDs allowed to receive and review advertisements, for example `[123456789]`.
+- `FM_NOTIFICATIONS__AUTHORIZED_USER_IDS` is a Telegram user ID or a comma-separated list of IDs allowed to receive and review advertisements, for example `123456789` or `123456789,987654321`.
 
 `config/keywords.yaml` and `config/sources.yaml` are human-editable configuration templates. Runtime settings currently load from environment variables and `.env`; YAML loading is not wired yet. Keep credentials, runtime databases, logs and Telegram session files local.
 
