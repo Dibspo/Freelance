@@ -46,6 +46,8 @@ Paths are relative to the working directory. Keep credentials, runtime databases
 - `browser_manager.py` owns a shared headless-configurable Chromium process, isolated contexts, navigation timeouts/retries and graceful asynchronous shutdown.
 - `models.py` defines immutable source, advertisement and notification batch records. All supplied timestamps must include a timezone and are normalized to UTC. Unknown publication times and budgets are represented by `None`.
 - `interfaces.py` defines the asynchronous collector and advertisement repository protocols. Collectors yield normalized advertisements incrementally. Repository identity is the combination of source platform, source name and external ID, with a global content hash preventing equivalent listings across sources. The application coordinates writes and owns collection scheduling and buffering.
+- `fl_collector.py` reads the public RSS listing feed shown by FL.ru's projects page. Its candidate feed URL is `https://www.fl.ru/rss/all.xml`; local fixture parsing is tested, but the live feed endpoint could not be reached from the development network.
+- `kwork_collector.py` and `youdo_collector.py` report the source as unavailable. Kwork's terms prohibit automated collection. YouDo has no identified public task feed/API and its robots.txt excludes `/jobs`.
 - `logging_config.py` configures standard-library console logging.
 - `database.py` manages asynchronous SQLite connections, WAL initialization and foreign key enforcement. Callers control transaction commits.
 - `__main__.py` provides a synchronous CLI around an asynchronous initialization routine. Initialization creates the local database and exits.
