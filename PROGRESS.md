@@ -11,6 +11,7 @@ Aiogram 3 review bot and persistent notification batches implemented and fixture
 - Connected bot polling and notification loop to the application entry point when a bot token is configured.
 - Documented `FM_NOTIFICATIONS__AUTHORIZED_USER_IDS`.
 - Added `requirements.txt` with runtime, build, and test dependencies matching `pyproject.toml`; documented pip installation.
+- Added `start.bat` for one-click Windows environment setup and startup, and documented first-run Telegram configuration.
 
 ## Tasks in progress
 None for this objective.
