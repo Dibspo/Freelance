@@ -13,9 +13,10 @@ Aiogram 3 review bot and persistent notification batches implemented and fixture
 - Added `requirements.txt` with runtime, build, and test dependencies matching `pyproject.toml`; documented pip installation.
 - Added `start.bat` for one-click Windows environment setup and startup, and documented first-run Telegram configuration.
 - Made authorized Telegram IDs accept a single value, comma-separated values, or a JSON list; made dependency installation quiet in `start.bat`.
+- Added optional `FM_TELEGRAM_BOT_PROXY` for HTTP CONNECT or SOCKS5. One Aiogram session handles initial connection, polling and notifications. Startup retries temporary network errors and reports an actionable message after three attempts.
 
 ## Tasks in progress
-None for this objective.
+None.
 
 ## Pending tasks
 1. Integrate the collector scheduler and shared processing queue into the application lifecycle.
@@ -29,6 +30,8 @@ None for this objective.
 ## Verification and known issues
 - Full suite: 74 passed in 2.69 seconds.
 - After startup configuration fixes: full suite 77 passed in 2.43 seconds; config tests 17 passed.
+- After startup retry and proxy changes: 83 tests passed in 2.71 seconds; `uv lock --check` passed. The local HTTP test proxy received `CONNECT api.telegram.org:443` and its rejection was reported as a sanitized network error. SOCKS5 configuration was verified with mocks.
+- A direct HTTPS probe to `api.telegram.org:443` from Windows timed out. Live bot operation through an external proxy remains unverified until a proxy is configured.
 - Tests cover batch creation/no-empty batches, restart recovery, duplicate status update prevention, authorization rejection, Russian formatting, confirmation and cancellation keyboards, and interested status persistence/button removal.
 - No live Telegram token or authorized user configuration was supplied, so real Bot API delivery was not attempted.
 - Telegram cannot provide exactly-once guarantees for a send whose response is lost after the message was accepted. Pending deliveries are retried, so this rare ambiguous failure can produce a duplicate notification.

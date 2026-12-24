@@ -9,7 +9,7 @@ description = "Asynchronous freelance job monitoring foundation"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "aiogram>=3,<4",
+    "aiogram[proxy]>=3,<4",
     "aiosqlite>=0.20,<1",
     "certifi>=2024.8.30",
     "playwright>=1.49,<2",

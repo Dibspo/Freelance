@@ -13,6 +13,14 @@ Local asynchronous foundation for a freelance advertisement monitor. The planned
 
 Without a bot token, the app only initializes the local database and exits. Collector scheduling is not connected yet.
 
+If startup reports a timeout connecting to Telegram, check direct access from PowerShell with `Test-NetConnection api.telegram.org -Port 443`. For a connection through a proxy, set `FM_TELEGRAM_BOT_PROXY` in `.env` and reopen `start.bat`. Use an HTTP proxy that supports CONNECT or a SOCKS5 proxy:
+
+```dotenv
+FM_TELEGRAM_BOT_PROXY=socks5://127.0.0.1:1080
+```
+
+The address and port must point to a running proxy. A proxy that requires credentials uses the form `http://user:password@host:port`. The same proxy handles startup, polling and bot messages. The setting applies only to the bot. An empty value uses a direct connection.
+
 Install Python 3.12 and uv. From the repository root in PowerShell:
 
 ```powershell
@@ -43,6 +51,7 @@ Copy `.env.example` to `.env` if no local configuration exists. The application 
 - `FM_DATABASE_PATH` defaults to `data/freelance_monitor.sqlite3`.
 - `FM_LOG_LEVEL` defaults to `INFO`.
 - `FM_TELEGRAM_API_ID`, `FM_TELEGRAM_API_HASH`, and `FM_TELEGRAM_BOT_TOKEN` are optional during foundation initialization.
+- `FM_TELEGRAM_BOT_PROXY` is an optional proxy URL for Telegram Bot API requests.
 - `FM_TELEGRAM_SESSION_PATH` defaults to `data/telegram.session`.
 - `FM_TELEGRAM_SOURCES` is a JSON list of Telegram usernames or peer IDs to monitor, for example `["@jobs_channel", "-1001234567890"]`. The authenticated account must already have access; the collector does not join chats.
 - `FM_COLLECTION__INTERVAL_SECONDS` defaults to 300.

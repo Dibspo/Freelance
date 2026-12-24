@@ -44,5 +44,7 @@ if not exist ".env" (
 
 echo Starting Freelance Monitor...
 ".venv312\Scripts\python.exe" -m app.main
-if errorlevel 1 echo Freelance Monitor exited with an error.
+set "app_exit_code=%errorlevel%"
+if not "%app_exit_code%"=="0" echo Freelance Monitor exited with an error.
 pause
+exit /b %app_exit_code%
