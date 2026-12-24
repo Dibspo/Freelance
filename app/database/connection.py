@@ -14,7 +14,7 @@ from ..collectors.base import AdvertisementRepository as AdvertisementRepository
 from ..models import Advertisement, ReviewStatus, Source, UtcDatetime
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 _WRITE_LOCKS: dict[Path, asyncio.Lock] = {}
 
 
@@ -156,6 +156,32 @@ async def _migrate(connection: aiosqlite.Connection) -> None:
             "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
             (4, datetime.now(UTC).isoformat()),
         )
+    if version < 5:
+        await connection.execute("SAVEPOINT administration_migration")
+        await connection.execute(
+            """CREATE TABLE IF NOT EXISTS admin_settings (
+                   name TEXT PRIMARY KEY,
+                   value TEXT NOT NULL
+               )"""
+        )
+        await connection.execute(
+            """CREATE TABLE IF NOT EXISTS admin_telegram_sources (
+                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   peer TEXT NOT NULL,
+                   normalized_peer TEXT NOT NULL UNIQUE,
+                   peer_id INTEGER UNIQUE,
+                   enabled INTEGER NOT NULL CHECK (enabled IN (0, 1))
+               )"""
+        )
+        await connection.execute(
+            """CREATE INDEX IF NOT EXISTS advertisements_collected_at
+               ON advertisements (collected_at)"""
+        )
+        await connection.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+            (5, datetime.now(UTC).isoformat()),
+        )
+        await connection.execute("RELEASE administration_migration")
     await connection.commit()
 
 

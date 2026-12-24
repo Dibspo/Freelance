@@ -50,6 +50,7 @@ Copy `.env.example` to `.env` if no local configuration exists. The application 
 
 - `FM_DATABASE_PATH` defaults to `data/freelance_monitor.sqlite3`.
 - `FM_LOG_LEVEL` defaults to `INFO`.
+- `FM_TIMEZONE` controls administration statistics and publication date display. Use `UTC` (default), a fixed offset such as `+03:00`, or an IANA name such as `Europe/Moscow` if timezone data is installed.
 - `TG_API_ID` and `TG_API_HASH` (or `FM_TELEGRAM_API_ID` and `FM_TELEGRAM_API_HASH`) authenticate the Telethon client as your Telegram account. `FM_TELEGRAM_BOT_TOKEN` is for the separate Aiogram review bot.
 - `FM_TELEGRAM_BOT_PROXY` is an optional proxy address for Telegram Bot API requests.
 - `FM_TELEGRAM_SESSION_PATH` defaults to `telegram_session.session` in the project root. Session files are ignored by Git.
@@ -64,7 +65,18 @@ Copy `.env.example` to `.env` if no local configuration exists. The application 
 - `FM_PROCESSING__INCLUDE_KEYWORDS` and `FM_PROCESSING__EXCLUDE_KEYWORDS` are JSON lists. `FM_PROCESSING__MAX_AGE_DAYS` and `FM_PROCESSING__MINIMUM_BUDGET` are optional filters.
 - `FM_BROWSER__ENABLED` controls Chromium startup. `FM_BROWSER__HEADLESS` defaults to true and `FM_BROWSER__CONCURRENCY` limits open browser contexts. No currently enabled source requires a browser.
 
-`config/keywords.yaml` and `config/sources.yaml` are human-editable configuration templates. Runtime settings currently load from environment variables and `.env`; YAML loading is not wired yet. Keep credentials, runtime databases, logs and Telegram session files local.
+`config/keywords.yaml` and `config/sources.yaml` are configuration templates. YAML loading is not wired yet. Keep credentials, runtime databases, logs and Telegram session files local.
+
+## Telegram administration
+
+1. Start the application with `start.bat`. Open a private chat with the bot using a Telegram account listed in `FM_NOTIFICATIONS__AUTHORIZED_USER_IDS`.
+2. Send `/admin`. The control panel shows the enabled platforms and counts from SQLite.
+3. Use **Источники** to change the FL.ru polling interval or manage Telegram chats. For Telegram, enter a username such as `@jobs_channel` or a signed peer ID known to the authenticated Telethon session. The account must be able to read the chat. The Telegram interval controls retries after a failed stream, while messages are received continuously. FL.ru uses its fixed public RSS feed. Kwork and YouDo are unavailable until a permitted interface exists.
+4. Use **Ключевые слова** and **Стоп-слова** to add one entry per line and remove individual entries. Stop words take precedence. Changes affect subsequent processing.
+5. Use **Объявления** to browse the three review statuses and change an advertisement's status. Restoring a rejected advertisement requires confirmation. Previously batched advertisements keep their original batch and can be reopened in that batch or accessed in the panel.
+6. Use **Настройки** for notification and collection intervals, maximum advertisement age, and the optional budget filter. **Статистика** counts saved advertisements by collection time and source. Duplicate and filtered attempts are not tracked.
+
+The first application run with a bot seeds the editable values from the configuration into SQLite. After seeding, the panel's saved values take precedence for those settings. Bot credentials, Telethon credentials, account session path, authorized users and timezone still come from application configuration. The panel and unfinished input can be reopened with `/admin` after a bot restart.
 
 ## Architecture
 

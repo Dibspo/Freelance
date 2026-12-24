@@ -33,7 +33,7 @@ async def test_migration_is_versioned_and_idempotent(tmp_path):
     await initialize_database(path)
     async with open_database(path) as connection:
         async with connection.execute("SELECT version FROM schema_migrations") as cursor:
-            assert [row[0] for row in await cursor.fetchall()] == [1, 2, 3, 4]
+            assert [row[0] for row in await cursor.fetchall()] == [1, 2, 3, 4, 5]
 
 
 @pytest.mark.asyncio

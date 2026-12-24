@@ -10,6 +10,8 @@ from app.database.connection import initialize_database
 from app.database.repository import SQLiteAdvertisementRepository
 from app.database.review import ReviewRepository
 from app.models import Advertisement, ReviewStatus
+from app.config import Settings
+from app.services.admin import AdminService
 
 
 def ad(n: int) -> Advertisement:
@@ -110,3 +112,30 @@ async def test_interested_callback_persists_and_removes_buttons():
     await handler(query)
     repository.update_review.assert_awaited_once_with(77, ad_id, ReviewStatus.INTERESTED)
     message.edit_reply_markup.assert_awaited_once_with(reply_markup=None)
+
+
+@pytest.mark.asyncio
+async def test_regular_review_advances_when_admin_changed_the_active_ad(tmp_path):
+    settings = Settings(_env_file=None, database_path=tmp_path / "reviews.sqlite3")
+    await initialize_database(settings.database_path)
+    ads = SQLiteAdvertisementRepository(settings.database_path)
+    review = ReviewRepository(settings.database_path)
+    admin = AdminService(settings, AsyncMock())
+    for number in (1, 2):
+        assert await ads.add(ad(number))
+    batch_id, _ = await review.create_batch(2, (77,))
+    _, first = await review.start_or_resume(77, batch_id)
+    assert await admin.change_status(first.id, ReviewStatus.PENDING, ReviewStatus.NOT_INTERESTED)
+
+    router = create_review_router(review, (77,))
+    message = MagicMock(edit_reply_markup=AsyncMock(), answer=AsyncMock())
+    query = MagicMock(
+        from_user=MagicMock(id=77), message=message, data=f"review:yes:{first.id}",
+        answer=AsyncMock(),
+    )
+    await router.callback_query.handlers[1].callback(query)
+
+    assert (await ads.get(first.id)).review_status == ReviewStatus.NOT_INTERESTED
+    assert (await review.get_session(77))["advertisement_id"] != str(first.id)
+    message.edit_reply_markup.assert_awaited_once_with(reply_markup=None)
+    message.answer.assert_awaited_once()

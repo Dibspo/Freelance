@@ -3,7 +3,10 @@
 from pathlib import Path
 from typing import Annotated, Literal
 import json
+import re
+from datetime import timedelta, timezone, tzinfo
 from decimal import Decimal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
     AliasChoices,
@@ -74,6 +77,20 @@ class NotificationConfig(BaseModel):
         return value
 
 
+def application_timezone(value: str) -> tzinfo:
+    if value == "UTC":
+        return timezone.utc
+    offset = re.fullmatch(r"([+-])([01]\d|2[0-3]):([0-5]\d)", value)
+    if offset is not None:
+        sign, hours, minutes = offset.groups()
+        delta = timedelta(hours=int(hours), minutes=int(minutes))
+        return timezone(-delta if sign == "-" else delta)
+    try:
+        return ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise ValueError("Use UTC, a UTC offset such as +03:00, or an installed IANA timezone") from None
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="FM_",
@@ -88,6 +105,7 @@ class Settings(BaseSettings):
 
     database_path: Path = Path("data/freelance_monitor.sqlite3")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    timezone: Annotated[str, Field(min_length=1, max_length=128)] = "UTC"
     telegram_api_id: PositiveInt | None = Field(
         default=None,
         validation_alias=AliasChoices("FM_TELEGRAM_API_ID", "TG_API_ID"),
@@ -105,3 +123,9 @@ class Settings(BaseSettings):
     processing: ProcessingSettings = Field(default_factory=ProcessingSettings)
     collection: CollectionConfig = Field(default_factory=CollectionConfig)
     notifications: NotificationConfig = Field(default_factory=NotificationConfig)
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        application_timezone(value)
+        return value

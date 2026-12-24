@@ -9,22 +9,23 @@ from urllib.parse import quote
 from aiogram import Bot, Dispatcher
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.exceptions import TelegramNetworkError, TelegramUnauthorizedError
+from aiogram.fsm.storage.memory import SimpleEventIsolation
 
+from app.bot.admin import create_admin_router
 from app.bot.handlers.review import create_review_router
-from app.config import Settings
+from app.config import Settings, application_timezone
 from app.database.connection import SQLiteAdvertisementRepository, initialize_database
 from app.database.review import ReviewRepository
 from app.collectors.fl import FlCollector
 from app.collectors.kwork import KworkCollector
-from app.collectors.telegram import TelegramCollector
 from app.collectors.youdo import YouDoCollector
 from app.browser.manager import BrowserConfig, BrowserManager
-from app.models import Advertisement
+from app.models import Advertisement, Source
 from app.processing.filter import ProcessingConfig, process_advertisements
 from app.logging_config import configure_logging
-from app.services.notifications import notification_loop
-from app.services.scheduler import collect_forever, process_queue
-from app.errors import SourceUnavailableError
+from app.services.admin import AdminService
+from app.services.runtime import TelegramRuntime, run_notifications, run_platform
+from app.services.scheduler import process_queue
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +119,9 @@ async def run_bot(settings: Settings) -> None:
 
 async def run_application(settings: Settings) -> None:
     await initialize_database(settings.database_path)
+    telegram = TelegramRuntime(settings)
+    admin = AdminService(settings, telegram.validate, timezone=application_timezone(settings.timezone))
+    await admin.load()
     queue: asyncio.Queue[Advertisement | None] = asyncio.Queue(
         maxsize=settings.collection.queue_capacity
     )
@@ -136,21 +140,6 @@ async def run_application(settings: Settings) -> None:
             logger.exception("Browser initialization failed")
             raise
 
-    collectors = []
-    if settings.sources.fl_ru:
-        collectors.append((FlCollector(), False))
-    if settings.sources.kwork:
-        collectors.append((KworkCollector(), False))
-    if settings.sources.youdo:
-        collectors.append((YouDoCollector(), False))
-    telegram_collector = None
-    if settings.sources.telegram:
-        try:
-            telegram_collector = TelegramCollector.from_settings(settings)
-            collectors.append((telegram_collector, True))
-        except SourceUnavailableError as exc:
-            logger.warning("Telegram collector is disabled: %s", exc)
-
     session = None
     bot = None
     try:
@@ -159,19 +148,24 @@ async def run_application(settings: Settings) -> None:
             logger.info("Telegram Bot API will use the configured SOCKS5 proxy.")
         bot = Bot(settings.telegram_bot_token.get_secret_value(), session=session)
         await connect_bot(bot, via_proxy=session is not None)
-        dispatcher = Dispatcher()
+        dispatcher = Dispatcher(events_isolation=SimpleEventIsolation())
         review_repository = ReviewRepository(settings.database_path)
+        authorized_users = settings.notifications.authorized_user_ids
+        dispatcher.include_router(create_admin_router(admin, authorized_users))
         dispatcher.include_router(
-            create_review_router(review_repository, settings.notifications.authorized_user_ids)
-        )
-        processing_config = ProcessingConfig(
-            include_keywords=settings.processing.include_keywords,
-            exclude_keywords=settings.processing.exclude_keywords,
-            max_age_days=settings.processing.max_age_days,
-            minimum_budget=settings.processing.minimum_budget,
+            create_review_router(review_repository, authorized_users)
         )
 
         async def process_one(advertisement: Advertisement):
+            current = admin.snapshot
+            source = Source(platform=advertisement.source_platform, name=advertisement.source_name)
+            processing_config = ProcessingConfig(
+                include_keywords=current.include_keywords,
+                exclude_keywords=current.exclude_keywords,
+                max_age_days=current.max_age_days,
+                minimum_budget=current.minimum_budget,
+            )
+
             async def one_record():
                 yield {
                     "external_id": advertisement.external_id,
@@ -184,43 +178,30 @@ async def run_application(settings: Settings) -> None:
                 }
 
             async for accepted in process_advertisements(
-                one_record(), advertisement.source, processing_config, repository=repository
+                one_record(), source, processing_config, repository=repository
             ):
                 yield accepted
 
-        stopping = asyncio.Event()
         processor_task = asyncio.create_task(
             process_queue(queue, repository, process_one, settings.collection.processing_workers)
         )
         collector_tasks = [
             asyncio.create_task(
-                collect_forever(
-                    collector,
-                    queue,
-                    settings.collection.interval_seconds,
-                    stopping,
-                    continuous=continuous,
-                ),
-                name=f"collector:{collector.source.platform}",
+                run_platform(admin, platform, collector, queue),
+                name=f"collector:{platform}",
             )
-            for collector, continuous in collectors
+            for platform, collector in (
+                ("fl_ru", FlCollector()), ("kwork", KworkCollector()), ("youdo", YouDoCollector())
+            )
         ]
-        async def resilient_notifications() -> None:
-            while True:
-                try:
-                    await notification_loop(repository, bot, settings.notifications)
-                    return
-                except asyncio.CancelledError:
-                    raise
-                except Exception as exc:
-                    logger.exception("Notification scheduler failed (%s)", type(exc).__name__)
-                    await asyncio.sleep(settings.notifications.interval_seconds)
-
-        notifier = asyncio.create_task(resilient_notifications(), name="notifications")
+        collector_tasks.append(asyncio.create_task(telegram.run(admin, queue), name="collector:telegram"))
+        notifier = asyncio.create_task(
+            run_notifications(admin, review_repository, bot, settings), name="notifications"
+        )
         try:
             await dispatcher.start_polling(bot, close_bot_session=False)
         finally:
-            stopping.set()
+            notifier.cancel()
             for task in collector_tasks:
                 task.cancel()
             await asyncio.gather(*collector_tasks, return_exceptions=True)
@@ -237,14 +218,13 @@ async def run_application(settings: Settings) -> None:
                 for _ in range(settings.collection.processing_workers):
                     await queue.put(None)
                 await processor_task
-            notifier.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await notifier
     finally:
-        if telegram_collector is not None:
-            await telegram_collector.stop()
         if bot is not None:
             await bot.session.close()
+        elif session is not None:
+            await session.close()
         if browser is not None:
             await browser.close()
 

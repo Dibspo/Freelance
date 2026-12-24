@@ -1,7 +1,7 @@
 # Freelance Monitor progress
 
 ## Current objective
-Integrated asynchronous application lifecycle for collectors, bounded advertisement processing, SQLite, notifications, browser resources, and Aiogram bot.
+Telegram administration panel implemented and verified locally with mocked Telegram API operations.
 
 ## Latest checkpoint
 - Updated Telethon settings to accept `TG_API_ID` and `TG_API_HASH`; the existing `FM_` spellings remain accepted.
@@ -24,13 +24,17 @@ Integrated asynchronous application lifecycle for collectors, bounded advertisem
 - Added `HOST:PORT:LOGIN:PASSWORD` SOCKS5 proxy addresses. SOCKS5 URLs remain supported.
 - Added enabled-source, browser, keyword, age, minimum-budget, and processing-worker configuration.
 - Added independent collector cycles, bounded queue processing, notification recovery, and coordinated shutdown.
+- Added the Russian `/admin` panel for authorized users in private chats. It manages platform and Telegram source settings, inclusion and exclusion keywords, advertisement statuses, notification intervals, age and budget filters, and statistics.
+- Added schema migration 5 in `app/database/connection.py`. It creates `admin_settings`, `admin_telegram_sources`, and an index on advertisement collection time. It preserves advertisement rows and review history.
+- Added the presentation and FSM in `app/bot/admin/`, persistence and validation in `app/database/admin.py` and `app/services/admin.py`, and runtime integration in `app/main.py` and `app/services/runtime.py`. Updated the scheduler, Telethon source validation, and ordinary review callback reconciliation.
+- Documented the administration flow, SQLite precedence, and `FM_TIMEZONE` in README and the environment template.
 
 ## Tasks in progress
 None.
 
 ## Pending tasks
-1. Configure Telegram bot and account credentials plus any proxy on a network that can reach Telegram.
-2. Configure authorized reviewer IDs and source selection before live operation.
+1. Manually verify `/admin` from an authorized account against the live bot.
+2. Verify adding and receiving messages from a Telegram chat readable by the configured Telethon account.
 
 ## Architectural decisions
 - Batch memberships are immutable and each advertisement can appear in at most one notification batch.
@@ -38,8 +42,15 @@ None.
 - A user can have one active review session. Opening another batch does not replace an unfinished session.
 - Source failures are caught inside independent collector loops. Each source completes a pass before its next interval begins.
 - Browser startup is opt-in because the currently enabled FL RSS collector uses no browser. Browser contexts honor the configured concurrency cap.
+- Editable configuration is seeded from application settings once, then persisted in SQLite. Interval changes update a single existing scheduler per platform. Telegram restarts only its stream when the enabled peer list changes. FSM screen and input state are in memory.
+- Administration and ordinary review use the same advertisement status. A restored advertisement keeps its original batch membership and does not trigger a repeat notification.
 
 ## Verification and known issues
+- Administration runtime, collector and scheduler check: 18 tests passed. Running pytest with an approved local Windows process and a fresh fixture directory resolved the temporary-directory permission issue.
+- Administration service and persistence check: 16 tests passed. Schema migration 5 adds admin settings and Telegram sources and indexes advertisement collection time.
+- First complete administration integration run: 119 passed and 2 failed. It exposed a pre-existing runtime reference to a nonexistent advertisement source property and an assertion listing only migrations 1–4. Fixed both before rerunning.
+- Final complete administration suite: **123 passed in 7.76 seconds**. It covers authorization, menu navigation, input cancellation and validation, repeat and stale callbacks, source and keyword edits, persisted settings, live scheduler and filter changes, advertisement pagination, status changes, and statistics.
+- Duplicate and filtered attempts were never stored, so historical statistics show saved unique ads. Kwork and YouDo still report that a permitted collection interface is unavailable. No live bot or Telegram account calls were made for this feature.
 - Full suite: 74 passed in 2.69 seconds.
 - After startup configuration fixes: full suite 77 passed in 2.43 seconds; config tests 17 passed.
 - After startup retry and proxy changes: 83 tests passed in 2.71 seconds; `uv lock --check` passed. SOCKS5 configuration was verified with mocks.
@@ -53,4 +64,4 @@ None.
 - Telegram cannot provide exactly-once guarantees for a send whose response is lost after the message was accepted. Pending deliveries are retried, so this rare ambiguous failure can produce a duplicate notification.
 
 ## Exact next step
-Add accessible channel/chat usernames or IDs to `FM_TELEGRAM_SOURCES`, set `FM_SOURCES__TELEGRAM=true`, then run on a network that can reach Telegram. Kwork and YouDo currently return unavailable due documented access restrictions.
+Run `start.bat`, open `/admin` in the authorized user's private chat, and add an accessible test chat under Telegram sources. Verify one new advertisement and the normal review buttons in the live bot.

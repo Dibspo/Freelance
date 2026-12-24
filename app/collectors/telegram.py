@@ -152,6 +152,7 @@ class TelegramCollector(Collector):
         self._max_flood_wait_seconds = max_flood_wait_seconds
         self._session_path = session_path
         self._sleep = sleep
+        self._client_lock = asyncio.Lock()
         self._active = False
         self._stop_requested = False
         self._event_queue: asyncio.Queue[_IncomingMessage] | None = None
@@ -201,6 +202,23 @@ class TelegramCollector(Collector):
         if self._active and self._client.is_connected():
             await self._client.disconnect()
 
+    async def validate_source(self, peer: str) -> int:
+        """Check that the configured account can read a chat without joining it."""
+        async with self._client_lock:
+            temporary_connection = not self._active
+            try:
+                if temporary_connection:
+                    await self._connect_with_retries()
+                elif not self._client.is_connected():
+                    raise SourceUnavailableError("Telegram is reconnecting")
+                source = await self._resolve_source(TelegramSourceConfig(peer))
+                async for _ in self._client.iter_messages(source.entity, limit=1):
+                    break
+                return source.peer_id
+            finally:
+                if temporary_connection and self._client.is_connected():
+                    await self._client.disconnect()
+
     async def collect(self) -> AsyncIterator[Advertisement]:
         if self._active:
             raise RuntimeError("TelegramCollector is already running")
@@ -216,7 +234,8 @@ class TelegramCollector(Collector):
         self._failed_peer_ids.clear()
 
         try:
-            await self._connect_with_retries()
+            async with self._client_lock:
+                await self._connect_with_retries()
             resolved_sources = await self._resolve_sources()
             if not resolved_sources:
                 raise SourceUnavailableError(
@@ -273,9 +292,8 @@ class TelegramCollector(Collector):
                         await queue_task
                     queue_task = None
                     if not self._stop_requested:
-                        monitor_task = await self._reconnect_after_disconnect(
-                            monitor_task
-                        )
+                        async with self._client_lock:
+                            monitor_task = await self._reconnect_after_disconnect(monitor_task)
                         for source_info in resolved_sources:
                             try:
                                 async for advertisement in self._catch_up_source(
@@ -300,8 +318,7 @@ class TelegramCollector(Collector):
                 self._client.remove_event_handler(handler)
             if monitor_task is not None:
                 monitor_task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await monitor_task
+                await asyncio.gather(monitor_task, return_exceptions=True)
             if self._client.is_connected():
                 await self._client.disconnect()
             self._active = False
@@ -375,12 +392,10 @@ class TelegramCollector(Collector):
 
     async def _resolve_sources(self) -> tuple[_ResolvedSource, ...]:
         resolved: list[_ResolvedSource] = []
+        seen: set[int] = set()
         for config in self._sources:
             try:
-                entity = await self._with_flood_wait(
-                    lambda: self._client.get_entity(config.peer)
-                )
-                peer_id = utils.get_peer_id(entity)
+                item = await self._with_flood_wait(lambda: self._resolve_source(config))
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -388,10 +403,21 @@ class TelegramCollector(Collector):
                     "Configured Telegram source is unavailable (%s)", type(exc).__name__
                 )
                 continue
-            resolved.append(
-                _ResolvedSource(config, config.source, entity, int(peer_id))
-            )
+            if item.peer_id not in seen:
+                seen.add(item.peer_id)
+                resolved.append(item)
         return tuple(resolved)
+
+    async def _resolve_source(self, config: TelegramSourceConfig) -> _ResolvedSource:
+        peer = config.peer.strip()
+        identifier: int | str = peer
+        if peer.startswith("-") and peer[1:].isascii() and peer[1:].isdigit():
+            identifier = int(peer)
+        entity = await self._client.get_entity(identifier)
+        peer_id = int(utils.get_peer_id(entity))
+        if peer_id >= 0:
+            raise SourceUnavailableError("Only Telegram channels and group chats are supported")
+        return _ResolvedSource(config, config.source, entity, peer_id)
 
     async def _with_flood_wait(self, operation: Callable[[], Any]) -> Any:
         for attempt in range(2):

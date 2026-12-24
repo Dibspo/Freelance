@@ -100,10 +100,17 @@ def create_review_router(repository: ReviewRepository, authorized_user_ids: tupl
             await query.answer("Эта кнопка уже неактуальна", show_alert=True)
             return
         changed = await repository.update_review(query.from_user.id, ad_id, status)
+        batch_id = session["batch_id"]
         if not changed:
             await query.answer("Объявление уже обработано", show_alert=True)
+            current = await repository.get_session(query.from_user.id)
+            if current and current["advertisement_id"] == ad_id and current["batch_id"] == batch_id:
+                try:
+                    await query.message.edit_reply_markup(reply_markup=None)
+                except Exception:
+                    pass
+                await show_next(query, batch_id, ad_id)
             return
-        batch_id = session["batch_id"]
         try:
             if status == ReviewStatus.INTERESTED:
                 await query.message.edit_reply_markup(reply_markup=None)

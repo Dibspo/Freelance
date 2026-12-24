@@ -159,6 +159,32 @@ def test_telegram_collector_requires_credentials_and_configured_sources():
 
 
 @pytest.mark.asyncio
+async def test_validation_reads_signed_chat_and_cleans_up_temporary_connection(monkeypatch):
+    class ValidationClient(FakeClient):
+        async def get_entity(self, peer):
+            assert peer == -100123
+            return self.entity
+
+        async def iter_messages(self, entity, *, limit):
+            assert entity is self.entity and limit == 1
+            if self.history:
+                raise PermissionError("history unavailable")
+            return
+            yield
+
+    client = ValidationClient()
+    collector = TelegramCollector(client, ["-100123"], SQLiteTelegramCheckpointStore(Path("unused.sqlite3")))
+    monkeypatch.setattr(telegram_module.utils, "get_peer_id", lambda entity: entity.chat_id)
+
+    assert await collector.validate_source("-100123") == -100123
+    assert not client.connected
+    client.history.append("failure flag")
+    with pytest.raises(PermissionError):
+        await collector.validate_source("-100123")
+    assert not client.connected
+
+
+@pytest.mark.asyncio
 async def test_sqlite_checkpoints_are_persistent_and_monotonic(tmp_path: Path):
     path = tmp_path / "telegram.sqlite3"
     await initialize_database(path)
