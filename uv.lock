@@ -139,6 +139,7 @@ source = { editable = "." }
 dependencies = [
     { name = "aiogram" },
     { name = "aiosqlite" },
+    { name = "certifi" },
     { name = "playwright" },
     { name = "pydantic-settings" },
     { name = "telethon" },
@@ -154,6 +155,7 @@ dev = [
 requires-dist = [
     { name = "aiogram", specifier = ">=3,<4" },
     { name = "aiosqlite", specifier = ">=0.20,<1" },
+    { name = "certifi", specifier = ">=2024.8.30" },
     { name = "playwright", specifier = ">=1.49,<2" },
     { name = "pydantic-settings", specifier = ">=2.7,<3" },
     { name = "telethon", specifier = ">=1.38,<2" },

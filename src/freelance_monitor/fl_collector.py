@@ -4,9 +4,12 @@ import asyncio
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+import ssl
 from urllib.error import URLError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
 from xml.etree import ElementTree
+
+import certifi
 
 from .errors import SourceUnavailableError
 from .models import Advertisement, Source
@@ -56,7 +59,9 @@ class FlCollector:
             self._feed_url,
             headers={"User-Agent": "FreelanceMonitor/0.1 (+public RSS subscriber)"},
         )
-        with urlopen(request, timeout=self._timeout_seconds) as response:
+        context = ssl.create_default_context(cafile=certifi.where())
+        opener = build_opener(ProxyHandler({}), HTTPSHandler(context=context))
+        with opener.open(request, timeout=self._timeout_seconds) as response:
             return response.read()
 
     def _parse_feed(self, payload: bytes) -> list[Advertisement]:
