@@ -14,7 +14,7 @@ from .interfaces import AdvertisementRepository as AdvertisementRepositoryProtoc
 from .models import Advertisement, ReviewStatus, Source, UtcDatetime
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 _WRITE_LOCKS: dict[Path, asyncio.Lock] = {}
 
 
@@ -99,6 +99,22 @@ async def _migrate(connection: aiosqlite.Connection) -> None:
         await connection.execute(
             "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
             (2, datetime.now(UTC).isoformat()),
+        )
+        version = 2
+    if version < 3:
+        await connection.execute(
+            """CREATE TABLE telegram_checkpoints (
+                   source_platform TEXT NOT NULL,
+                   source_name TEXT NOT NULL,
+                   peer_id INTEGER NOT NULL,
+                   last_message_id INTEGER NOT NULL CHECK (last_message_id >= 0),
+                   updated_at TEXT NOT NULL,
+                   PRIMARY KEY (source_platform, source_name, peer_id)
+               )"""
+        )
+        await connection.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+            (3, datetime.now(UTC).isoformat()),
         )
     await connection.commit()
 

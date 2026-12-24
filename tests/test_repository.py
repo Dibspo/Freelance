@@ -33,7 +33,7 @@ async def test_migration_is_versioned_and_idempotent(tmp_path):
     await initialize_database(path)
     async with open_database(path) as connection:
         async with connection.execute("SELECT version FROM schema_migrations") as cursor:
-            assert [row[0] for row in await cursor.fetchall()] == [1, 2]
+            assert [row[0] for row in await cursor.fetchall()] == [1, 2, 3]
 
 
 @pytest.mark.asyncio
@@ -111,7 +111,7 @@ async def test_migration_refuses_legacy_cross_source_duplicates_without_deleting
 
     async with open_database(path) as connection:
         await connection.execute("DROP INDEX advertisements_content_hash_unique")
-        await connection.execute("DELETE FROM schema_migrations WHERE version = 2")
+        await connection.execute("DELETE FROM schema_migrations WHERE version > 1")
         await connection.commit()
     assert await repository.add(
         make_advertisement(

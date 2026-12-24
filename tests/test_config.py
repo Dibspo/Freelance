@@ -51,6 +51,14 @@ def test_nested_configuration(monkeypatch):
     assert settings.notifications.batch_size == 3
 
 
+def test_telegram_source_list_uses_json_environment_value(monkeypatch):
+    monkeypatch.setenv("FM_TELEGRAM_SOURCES", '["@jobs_channel", "-100123"]')
+
+    settings = Settings(_env_file=None)
+
+    assert settings.telegram_sources == ("@jobs_channel", "-100123")
+
+
 @pytest.mark.parametrize("model, field", [
     (CollectionConfig, "interval_seconds"),
     (CollectionConfig, "queue_capacity"),
