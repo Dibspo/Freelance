@@ -8,10 +8,16 @@ import pytest
 from aiogram import Bot, Dispatcher
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.storage.memory import SimpleEventIsolation
-from aiogram.methods import AnswerCallbackQuery, EditMessageText, SendMessage
+from aiogram.methods import DeleteMessage, AnswerCallbackQuery, EditMessageText, SendMessage
 
 from app.bot.admin import create_admin_router
 from app.bot.handlers.review import create_review_router
+from app.config import Settings
+from app.database.connection import initialize_database
+from app.database.repository import SQLiteAdvertisementRepository
+from app.database.review import ReviewRepository
+from app.main import make_processor
+from app.services.admin import AdminService
 from app.models import Advertisement, ReviewStatus
 from app.services.admin import AdminValidationError
 
@@ -125,7 +131,15 @@ async def test_admin_authorization_home_navigation_and_expired_callbacks(service
     assert "⚙️ Панель управления" in telegram.panel.text
     assert "Подключённые источники: 1/4" in telegram.panel.text
     assert "Непросмотренные объявления: 8" in telegram.panel.text
-    assert [len(row) for row in telegram.panel.reply_markup.inline_keyboard] == [2, 2, 2]
+    rows = telegram.panel.reply_markup.inline_keyboard
+    assert [len(row) for row in rows] == [1, 2, 2, 2]
+    assert rows[0][0].text == "Просмотреть объявления"
+    assert rows[0][0].style == "success"
+    assert [[button.text for button in row] for row in rows[1:]] == [
+        ["📡 Источники", "🔑 Ключевые слова"],
+        ["🚫 Стоп-слова", "📋 Объявления"],
+        ["⚙️ Настройки", "📊 Статистика"],
+    ]
     source_data = telegram.data("📡 Источники")
     assert len(source_data.encode()) <= 64
     await telegram.click(callback_data=source_data, user_id=99)
@@ -245,11 +259,12 @@ async def test_source_controls_and_confirmed_peer_removal(service):
     telegram = Telegram(service)
     await telegram.send("/admin")
     await telegram.click("📡 Источники")
-    await telegram.click("⚪ Kwork")
-    service.set_platform.side_effect = AdminValidationError("Kwork недоступен.")
+    await telegram.click("⚪ YouDo")
+    service.set_platform.side_effect = AdminValidationError("YouDo недоступен.")
     await telegram.click("Включить")
-    assert telegram.last_api_method.text == "Kwork недоступен."
+    assert telegram.last_api_method.text == "YouDo недоступен."
     assert telegram.last_api_method.show_alert
+    service.set_platform.side_effect = None
     await telegram.click("◀ Назад")
     await telegram.click("🟢 FL.ru")
     await telegram.click("⏱ Изменить интервал")
@@ -333,3 +348,189 @@ async def test_ad_pagination_escaping_and_restore_confirmation(service):
     await telegram.click(callback_data=restore)
     service.change_status.assert_awaited_once_with(str(second.id), rejected, ReviewStatus.PENDING)
     assert isinstance(telegram.last_api_method, AnswerCallbackQuery)
+
+
+@pytest.mark.asyncio
+async def test_clear_confirmation_cancel_expiry_and_cleanup(tmp_path):
+    path = tmp_path / "clear.sqlite3"
+    await initialize_database(path)
+    service = AdminService(Settings(_env_file=None, database_path=path), AsyncMock())
+    await service.load()
+    await service.add_keywords("exclude", ["spam"])
+    ads = SQLiteAdvertisementRepository(path)
+    review = ReviewRepository(path)
+    for n in range(3):
+        assert await ads.add(Advertisement(
+            external_id=str(n), source_platform="fl_ru", source_name="FL",
+            title="test", original_url="https://example.test", content_hash=str(n),
+        ))
+    batch, items = await review.create_batch(3, (77,))
+    await review.finish_delivery(batch, 77, 77, 10)
+    await review.start_or_resume(77, batch)
+    await review.bind_message(77, str(items[0].id), 77, 11)
+    await service.change_status(items[1].id, ReviewStatus.PENDING, ReviewStatus.INTERESTED)
+    await service.change_status(items[2].id, ReviewStatus.PENDING, ReviewStatus.NOT_INTERESTED)
+    telegram = Telegram(service)
+    await telegram.send("/admin")
+    await telegram.click("📋 Объявления")
+    clear = "🗑 Очистить всё"
+    confirm = "🗑 Подтвердить"
+    assert telegram.panel.reply_markup.inline_keyboard[3][0].style == "danger"
+    await telegram.click(clear)
+    assert isinstance(telegram.panel, EditMessageText)
+    assert "Непросмотренные: 1\nИнтересные: 1\nНеинтересные: 1" in telegram.panel.text
+    assert "Всего будет удалено: 3" in telegram.panel.text
+    assert telegram.panel.reply_markup.inline_keyboard[0][0].style == "danger"
+    stale = telegram.data(confirm)
+    await telegram.click("Отмена")
+    await telegram.click(callback_data=stale)
+    assert (await service.stats("all")).total == 3
+    await telegram.click(clear)
+    current = telegram.data(confirm)
+    await telegram.click(callback_data=current, user_id=99)
+    assert (await service.stats("all")).total == 3
+    await service.change_status(items[2].id, ReviewStatus.NOT_INTERESTED, ReviewStatus.PENDING)
+    await telegram.click(callback_data=current)
+    assert "Непросмотренные: 2" in telegram.panel.text
+    await service.change_status(items[2].id, ReviewStatus.PENDING, ReviewStatus.NOT_INTERESTED)
+    await telegram.click(confirm)
+    current = telegram.data(confirm)
+    await telegram.click(confirm)
+    disabled = telegram.panel.reply_markup.inline_keyboard[3][0]
+    assert disabled.disabled is not None and disabled.callback_data is None
+    assert "Непросмотренные: 0" in telegram.panel.text
+    assert (await service.stats("all")).total == 0
+    assert not await review.get_session(77)
+    assert not await review.get_batch(batch)
+    assert not await review.pending_deliveries()
+    await service.load()
+    assert "spam" in service.snapshot.exclude_keywords
+    await telegram.click(callback_data=current)
+    assert sorted(call.args[1].message_id for call in telegram.session.call_args_list
+                  if isinstance(call.args[1], DeleteMessage)) == [10, 11]
+
+
+@pytest.mark.asyncio
+async def test_review_all_from_admin(tmp_path):
+    path = tmp_path / "panel.sqlite3"
+    await initialize_database(path)
+    service = AdminService(Settings(_env_file=None, database_path=path), AsyncMock())
+    await service.load()
+    telegram = Telegram(service)
+    review = ReviewRepository(path)
+    telegram.dispatcher.include_router(create_review_router(review, (77,)))
+    await telegram.send("/admin")
+    panel_id = telegram.panel_id
+    start = telegram.data("Просмотреть объявления")
+
+    async def open_panel_review():
+        await telegram.click(callback_data=start, message_id=panel_id)
+
+    await open_panel_review()
+    assert telegram.last_api_method.text == "Нет непросмотренных объявлений"
+    assert await review.get_session(77) is None
+    ads = SQLiteAdvertisementRepository(path)
+
+    async def add(n):
+        item = Advertisement(
+            external_id=str(n), source_platform="fl_ru", source_name="FL",
+            title=f"Задача {n}", original_url="https://example.test", content_hash=str(n),
+            collected_at=datetime(2026, 1, n, tzinfo=UTC),
+        )
+        assert await ads.add(item)
+        return item
+
+    first = await add(1)
+    hidden, _ = await review.create_batch(1, (77,))
+    await review.finish_delivery(hidden, 77, 77, 10)
+    await review.dismiss(hidden, 77)
+    second = await add(2)
+    other, _ = await review.create_batch(1, (77,))
+    third = await add(3)
+    await telegram.click(callback_data=start, user_id=99)
+    assert telegram.last_api_method.text == "Нет доступа."
+    await open_panel_review()
+    assert "Задача 1" in telegram.panel.text and "1 из 3" in telegram.panel.text
+    assert telegram.panel_id == panel_id + 1
+    await open_panel_review()
+    assert telegram.last_api_method.text == "Просмотр уже открыт"
+    assert telegram.panel_id == panel_id + 1
+    assert await review.start_or_resume(77, other) is None
+    await telegram.click("Интересно")
+    assert (await ads.get(first.id)).review_status == ReviewStatus.INTERESTED
+    assert "Задача 2" in telegram.panel.text
+    await telegram.click("Завершить просмотр")
+    assert await review.get_session(77) is None
+    assert (await ads.get(second.id)).review_status == ReviewStatus.PENDING
+    await open_panel_review()
+    assert "1 из 2" in telegram.panel.text
+    await telegram.click("Не интересно")
+    assert (await ads.get(second.id)).review_status == ReviewStatus.NOT_INTERESTED
+    assert "Задача 3" in telegram.panel.text and "2 из 2" in telegram.panel.text
+    await telegram.click("Интересно")
+    assert await review.get_session(77) is None
+    await open_panel_review()
+    assert telegram.last_api_method.text == "Нет непросмотренных объявлений"
+    assert [item.id for item in await review.get_batch(hidden)] == [first.id]
+    assert [item.id for item in await review.get_batch(other)] == [second.id]
+    assert (await ads.get(third.id)).review_status == ReviewStatus.INTERESTED
+
+
+@pytest.mark.asyncio
+async def test_kwork_controls_persist(tmp_path):
+    settings = Settings(_env_file=None, database_path=tmp_path / "kwork.sqlite3")
+    await initialize_database(settings.database_path)
+    service = AdminService(settings, AsyncMock())
+    await service.load()
+    telegram = Telegram(service)
+    await telegram.send("/admin")
+    await telegram.click("📡 Источники")
+    await telegram.click("⚪ Kwork")
+    assert "Первая страница" in telegram.panel.text
+    await telegram.click("Включить")
+    await telegram.click("⏱ Изменить интервал")
+    await telegram.click("15 мин")
+    restarted = AdminService(settings, AsyncMock())
+    await restarted.load()
+    assert restarted.snapshot.platforms["kwork"]
+    assert restarted.snapshot.intervals["kwork"] == 900
+    await telegram.click("◀ Назад")
+    await telegram.click("Выключить")
+    assert not service.snapshot.platforms["kwork"]
+
+
+@pytest.mark.asyncio
+async def test_panel_edits_apply_to_next_ad_only(tmp_path):
+    path = tmp_path / "live-keywords.sqlite3"
+    await initialize_database(path)
+    service = AdminService(Settings(_env_file=None, database_path=path), AsyncMock())
+    await service.load()
+    telegram = Telegram(service)
+    ads = SQLiteAdvertisementRepository(path)
+    process = make_processor(service, ads)
+
+    async def submit(title):
+        ad = Advertisement(
+            external_id=title, source_platform="fl_ru", source_name="FL",
+            title=title, original_url="https://example.test", content_hash=title,
+        )
+        return [await ads.add(item) async for item in process(ad)]
+
+    assert await submit("Дизайн") == [True]
+    await telegram.send("/admin")
+    await telegram.click("🔑 Ключевые слова")
+    await telegram.click("➕ Добавить")
+    await telegram.send("Бот\nPython")
+    assert not await submit("Заработок")
+    assert await submit("Создание ботов") == [True]
+    await telegram.send("/admin")
+    await telegram.click("🚫 Стоп-слова")
+    await telegram.click("➕ Добавить")
+    await telegram.send("парсер")
+    assert not await submit("Python для парсеров")
+    await telegram.click("➖ Удалить")
+    await telegram.click("➖ парсер")
+    await telegram.click("Удалить")
+    assert await submit("Python для парсеров") == [True]
+    saved = await ads.list_by_status(ReviewStatus.PENDING, limit=10)
+    assert {ad.title for ad in saved} == {"Дизайн", "Создание ботов", "Python для парсеров"}

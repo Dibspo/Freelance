@@ -23,13 +23,14 @@ async def new_admin(tmp_path, validate=None):
 
 
 @pytest.mark.asyncio
-async def test_fl_can_be_enabled_and_interval_changed_in_place(tmp_path):
+@pytest.mark.parametrize("platform", ["fl_ru", "kwork"])
+async def test_platform_can_be_enabled_and_interval_changed_in_place(tmp_path, platform):
     _, admin = await new_admin(tmp_path)
     cycles = asyncio.Queue()
     complete = asyncio.Event()
 
     class Collector:
-        source = Source(platform="fl_ru", name="FL.ru")
+        source = Source(platform=platform, name=platform)
 
         async def collect(self):
             await cycles.put(True)
@@ -37,19 +38,19 @@ async def test_fl_can_be_enabled_and_interval_changed_in_place(tmp_path):
             return
             yield
 
-    worker = asyncio.create_task(run_platform(admin, "fl_ru", Collector(), asyncio.Queue()))
+    worker = asyncio.create_task(run_platform(admin, platform, Collector(), asyncio.Queue()))
     try:
         await asyncio.sleep(0)
         assert cycles.empty()
-        await admin.set_platform("fl_ru", True)
+        await admin.set_platform(platform, True)
         await asyncio.wait_for(cycles.get(), 1)
-        await admin.set_platform("fl_ru", False)
-        await admin.set_platform("fl_ru", True)
-        await admin.set_interval("fl_ru", 1)
+        await admin.set_platform(platform, False)
+        await admin.set_platform(platform, True)
+        await admin.set_interval(platform, 1)
         assert cycles.empty()  # A configuration write cannot start an overlapping pass.
         complete.set()
         await asyncio.wait_for(cycles.get(), 2)
-        await admin.set_platform("fl_ru", False)
+        await admin.set_platform(platform, False)
         with pytest.raises(TimeoutError):
             await asyncio.wait_for(cycles.get(), 1.1)
     finally:

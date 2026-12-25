@@ -45,16 +45,22 @@ async def test_migration_preserves_existing_advertisements(tmp_path):
     await repository.add(ad)
     # Simulate the layout left by the preceding migration.
     async with open_database(settings.database_path) as db:
+        for name in ("insert", "status", "delete"):
+            await db.execute(f"DROP TRIGGER ads_{name}")
+        await db.execute("DROP TABLE pending_review_ads")
+        await db.execute("DROP TABLE ad_revision")
+        await db.execute("DROP TABLE cleared_ads")
+        await db.execute("ALTER TABLE batch_deliveries DROP COLUMN dismissed")
         await db.execute("DROP TABLE admin_settings")
         await db.execute("DROP TABLE admin_telegram_sources")
         await db.execute("DROP INDEX advertisements_collected_at")
-        await db.execute("DELETE FROM schema_migrations WHERE version=5")
+        await db.execute("DELETE FROM schema_migrations WHERE version>=5")
         await db.commit()
     await initialize_database(settings.database_path)
     await initialize_database(settings.database_path)
     async with open_database(settings.database_path) as db:
         async with db.execute("SELECT version FROM schema_migrations ORDER BY version") as cursor:
-            assert [row[0] for row in await cursor.fetchall()] == [1, 2, 3, 4, 5]
+            assert [row[0] for row in await cursor.fetchall()] == [1, 2, 3, 4, 5, 6, 7]
     assert await repository.get(ad.id) == ad
 
 
@@ -225,3 +231,24 @@ async def test_period_statistics_and_empty_db(tmp_path):
     assert week.rejected == 1
     assert (await service.stats("month", now=now)).total == 3
     assert (await service.stats("all", now=now)).total == 4
+
+
+@pytest.mark.asyncio
+async def test_clear_serializes_collection_and_preserves_history(tmp_path):
+    settings, service = await setup_service(tmp_path)
+    ads = SQLiteAdvertisementRepository(settings.database_path)
+    old, fresh = advertisement(), advertisement()
+    assert await ads.add(old)
+    revision = (await service.stats("all")).revision
+    result, inserted = await asyncio.gather(service.clear_ads(revision), ads.add(fresh))
+    assert inserted and await ads.get(fresh.id) == fresh
+    if result is None:
+        # Collection won the race. A stale confirmation must leave both rows intact.
+        assert await ads.get(old.id) == old
+        assert await service.clear_ads((await service.stats("all")).revision) == []
+    assert await ads.get(old.id) is None
+    assert await ads.contains_content_hash(old.content_hash)
+    for field in ("content_hash", "external_id", "id"):
+        duplicate = advertisement().model_copy(update={field: getattr(old, field)})
+        assert not await ads.add(duplicate)
+    assert await ads.add(advertisement())

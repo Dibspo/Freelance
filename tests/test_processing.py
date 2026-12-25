@@ -85,6 +85,39 @@ async def test_keyword_include_and_exclusion_filters():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("include", "exclude", "title", "description", "expected"), [
+    (("java",), (), "JavaScript", "", False),
+    (("бот",), (), "Заработок", "", False),
+    (("бот",), (), "Нужны ботинки", "", False),
+    (("бот",), (), "Разработка БОТА", "", True),
+    (("бот",), (), "Создать Telegram-ботов", "", True),
+    (("бот",), (), "Боты", "", True),
+    (("бот",), (), "бот2", "", False),
+    (("парсер",), (), "Задача", "Создание парсеров", True),
+    (("разработка бота",), (), "Занимаемся разработкой  ботов", "", True),
+    (("разработка бота",), (), "Разработка сайта для бота", "", False),
+    (("разработка бота",), (), "Разработка", "бота", False),
+    (("web  developer",), (), "Задача", "WEB\nDeveloper", True),
+    (("python", "бот"), (), "Проект", "Нужен PYTHON!", True),
+    (("java", "бот"), (), "Проект", "Нужен бот", True),
+    (("python",), ("spam",), "Python", "antispam", True),
+    (("python",), ("бот",), "Python", "Для ботов", False),
+    ((), ("парсер",), "Создание парсера", "", False),
+    ((), (), "Любая задача", "", True),
+    (("C++",), (), "Ищем C++ разработчика", "", True),
+    (("C#",), (), "C#.", "", True),
+    ((".NET",), (), "Нужен .NET", "", True),
+    (("Node.js",), (), "NodeXjs", "", False),
+    (("Node.js",), (), "Работа с NODE.JS", "", True),
+])
+async def test_keyword_boundaries_and_forms(include, exclude, title, description, expected):
+    config = ProcessingConfig(include_keywords=include, exclude_keywords=exclude)
+    data = records(record(title=title, description=description))
+    accepted = [item async for item in process_advertisements(data, SOURCE, config)]
+    assert bool(accepted) == expected
+
+
+@pytest.mark.asyncio
 async def test_publication_cutoff_excludes_old_keeps_recent_and_missing_dates():
     config = ProcessingConfig(max_age_days=7)
     output = [

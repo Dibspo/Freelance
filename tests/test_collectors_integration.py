@@ -1,8 +1,11 @@
 """Concurrent source collection with per-source failures kept independent."""
 
 import asyncio
+from contextlib import aclosing
+from unittest.mock import AsyncMock
 
 import pytest
+from kwork_projects import KworkClient, RetrievalError
 
 from app.errors import SourceUnavailableError
 from app.collectors.fl import FlCollector
@@ -20,7 +23,7 @@ async def test_collectors_run_concurrently_and_isolate_unavailable_sources(monke
     </item></channel></rss>"""
     fl = FlCollector()
     monkeypatch.setattr(fl, "_fetch_feed", lambda: feed)
-    collectors = (fl, KworkCollector(), YouDoCollector())
+    monkeypatch.setattr(KworkClient, "fetch", AsyncMock(side_effect=RetrievalError("network_error")))
 
     async def collect_one(collector):
         try:
@@ -28,11 +31,13 @@ async def test_collectors_run_concurrently_and_isolate_unavailable_sources(monke
         except SourceUnavailableError as exc:
             return exc
 
-    results = await asyncio.gather(*(collect_one(item) for item in collectors))
+    async with aclosing(KworkCollector()) as kwork:
+        collectors = (fl, kwork, YouDoCollector())
+        results = await asyncio.gather(*(collect_one(item) for item in collectors))
 
     assert len(results[0]) == 1
     assert results[0][0].external_id == "fixture-42"
     assert isinstance(results[1], SourceUnavailableError)
-    assert "kwork.ru/terms_of_service" in str(results[1])
+    assert "network_error" in str(results[1])
     assert isinstance(results[2], SourceUnavailableError)
     assert "youdo.com/robots.txt" in str(results[2])
