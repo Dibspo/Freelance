@@ -14,7 +14,7 @@ from ..collectors.base import AdvertisementRepository as AdvertisementRepository
 from ..models import Advertisement, ReviewStatus, Source, UtcDatetime
 
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 7
 _WRITE_LOCKS: dict[Path, asyncio.Lock] = {}
 
 
@@ -182,6 +182,61 @@ async def _migrate(connection: aiosqlite.Connection) -> None:
             (5, datetime.now(UTC).isoformat()),
         )
         await connection.execute("RELEASE administration_migration")
+    if version < 6:
+        await connection.execute("SAVEPOINT review_cleanup")
+        await connection.execute(
+            "ALTER TABLE batch_deliveries ADD COLUMN dismissed INTEGER NOT NULL DEFAULT 0"
+        )
+        await connection.execute("""
+            CREATE TABLE cleared_ads (
+                id TEXT PRIMARY KEY, source_platform TEXT NOT NULL, source_name TEXT NOT NULL,
+                external_id TEXT NOT NULL, content_hash TEXT UNIQUE NOT NULL,
+                UNIQUE (source_platform, source_name, external_id)
+            )
+        """)
+        await connection.execute("CREATE TABLE ad_revision (revision INTEGER NOT NULL)")
+        await connection.execute("INSERT INTO ad_revision VALUES (0)")
+        for name, event in (("insert", "INSERT"), ("status", "UPDATE OF review_status"),
+                            ("delete", "DELETE")):
+            await connection.execute(f"""
+                CREATE TRIGGER ads_{name} AFTER {event} ON advertisements
+                BEGIN UPDATE ad_revision SET revision = revision + 1; END
+            """)
+        await connection.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+            (6, datetime.now(UTC).isoformat()),
+        )
+        await connection.execute("RELEASE review_cleanup")
+    if version < 7:
+        await connection.execute("SAVEPOINT pending_review")
+        # A NULL batch identifies a review opened from the administration panel.
+        await connection.execute("""
+            CREATE TABLE review_sessions_v7 (
+                user_id INTEGER PRIMARY KEY,
+                batch_id TEXT REFERENCES notification_batches(id),
+                advertisement_id TEXT NOT NULL REFERENCES advertisements(id),
+                position INTEGER NOT NULL,
+                chat_id INTEGER,
+                message_id INTEGER,
+                updated_at TEXT NOT NULL
+            )
+        """)
+        await connection.execute("INSERT INTO review_sessions_v7 SELECT * FROM review_sessions")
+        await connection.execute("DROP TABLE review_sessions")
+        await connection.execute("ALTER TABLE review_sessions_v7 RENAME TO review_sessions")
+        await connection.execute("""
+            CREATE TABLE pending_review_ads (
+                user_id INTEGER NOT NULL REFERENCES review_sessions(user_id) ON DELETE CASCADE,
+                position INTEGER NOT NULL,
+                advertisement_id TEXT NOT NULL REFERENCES advertisements(id),
+                PRIMARY KEY (user_id, position)
+            )
+        """)
+        await connection.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+            (7, datetime.now(UTC).isoformat()),
+        )
+        await connection.execute("RELEASE pending_review")
     await connection.commit()
 
 

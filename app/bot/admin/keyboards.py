@@ -1,6 +1,6 @@
 """Compact, session-scoped callback keyboards."""
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import DisabledButton, InlineKeyboardButton, InlineKeyboardMarkup
 
 Route = tuple[str | int | bool, ...]
 Button = tuple[str, Route]
@@ -32,8 +32,21 @@ def keyboard(rows: Rows, nonce: str) -> tuple[InlineKeyboardMarkup, list[Route]]
             continue
         current_row = []
         for label, route in row:
+            if route[0] == "empty_ads":
+                current_row.append(
+                    InlineKeyboardButton(text=label, style="danger", disabled=DisabledButton())
+                )
+                continue
+            style = {
+                "review_pending": "success",
+                "clear_prompt": "danger",
+                "clear_ads": "danger",
+            }.get(route[0])
             current_row.append(
-                InlineKeyboardButton(text=label, callback_data=f"adm:{nonce}:{len(actions)}")
+                InlineKeyboardButton(
+                    text=label, callback_data=f"adm:{nonce}:{len(actions)}",
+                    style=style,
+                )
             )
             actions.append(route)
         buttons.append(current_row)

@@ -12,10 +12,15 @@ dependencies = [
     "aiogram[proxy]>=3,<4",
     "aiosqlite>=0.20,<1",
     "certifi>=2024.8.30",
+    "kwork-projects",
     "playwright>=1.49,<2",
     "pydantic-settings>=2.7,<3",
+    "pymorphy3>=2,<3",
     "telethon>=1.38,<2",
 ]
+
+[tool.uv.sources]
+kwork-projects = { path = "app/collectors/kwork-parser", editable = true }
 
 [dependency-groups]
 dev = ["pytest>=8,<10", "pytest-asyncio>=0.25,<2"]
@@ -26,6 +31,7 @@ freelance-monitor = "app.main:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["app*"]
+exclude = ["app.collectors.kwork-parser*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

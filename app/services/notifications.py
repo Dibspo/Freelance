@@ -14,6 +14,11 @@ async def send_pending_batches(repository: ReviewRepository, bot: Bot, user_ids:
                                interval_seconds: int, batch_size: int = 100) -> None:
     if not user_ids:
         return
+    async with repository.interactions:
+        await _deliver(repository, bot, user_ids, interval_seconds, batch_size)
+
+
+async def _deliver(repository, bot, user_ids, interval_seconds, batch_size):
     if not await repository.pending_deliveries():
         batch = await repository.create_batch(batch_size, user_ids)
         if batch is None:

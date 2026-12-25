@@ -29,6 +29,7 @@ class AdvertisementStatistics:
     interested: int
     rejected: int
     by_source: dict[str, int]
+    revision: int = 0
 
 
 class AdminRepository:
@@ -172,6 +173,9 @@ class AdminRepository:
         counts = dict.fromkeys(ReviewStatus, 0)
         sources: dict[str, int] = {}
         async with open_database(self.path) as db:
+            await db.execute("BEGIN")
+            async with db.execute("SELECT revision FROM ad_revision") as cursor:
+                revision = (await cursor.fetchone())[0]
             async with db.execute(query, parameters) as cursor:
                 async for row in cursor:
                     source = row["source_platform"]
@@ -180,5 +184,5 @@ class AdminRepository:
         total = sum(sources.values())
         return AdvertisementStatistics(
             total, total, counts[ReviewStatus.PENDING], counts[ReviewStatus.INTERESTED],
-            counts[ReviewStatus.NOT_INTERESTED], sources,
+            counts[ReviewStatus.NOT_INTERESTED], sources, revision,
         )

@@ -117,6 +117,38 @@ async def run_bot(settings: Settings) -> None:
     await run_application(settings)
 
 
+def make_processor(admin: AdminService, repository: SQLiteAdvertisementRepository):
+    """Read the current SQLite-backed settings for each queued advertisement."""
+    async def process_one(advertisement: Advertisement):
+        current = admin.snapshot
+        source = Source(platform=advertisement.source_platform, name=advertisement.source_name)
+        processing_config = ProcessingConfig(
+            include_keywords=current.include_keywords,
+            exclude_keywords=current.exclude_keywords,
+            max_age_days=current.max_age_days,
+            minimum_budget=current.minimum_budget,
+        )
+
+        async def one_record():
+            yield {
+                "external_id": advertisement.external_id,
+                "title": advertisement.title,
+                "description": advertisement.description,
+                "original_url": advertisement.original_url,
+                "budget": advertisement.budget,
+                "currency": advertisement.currency,
+                "published_at": advertisement.published_at,
+            }
+
+        async for accepted in process_advertisements(
+            one_record(), source, processing_config, repository=repository,
+            collected_at=advertisement.collected_at,
+        ):
+            yield accepted
+
+    return process_one
+
+
 async def run_application(settings: Settings) -> None:
     await initialize_database(settings.database_path)
     telegram = TelegramRuntime(settings)
@@ -156,42 +188,20 @@ async def run_application(settings: Settings) -> None:
             create_review_router(review_repository, authorized_users)
         )
 
-        async def process_one(advertisement: Advertisement):
-            current = admin.snapshot
-            source = Source(platform=advertisement.source_platform, name=advertisement.source_name)
-            processing_config = ProcessingConfig(
-                include_keywords=current.include_keywords,
-                exclude_keywords=current.exclude_keywords,
-                max_age_days=current.max_age_days,
-                minimum_budget=current.minimum_budget,
-            )
-
-            async def one_record():
-                yield {
-                    "external_id": advertisement.external_id,
-                    "title": advertisement.title,
-                    "description": advertisement.description,
-                    "original_url": advertisement.original_url,
-                    "budget": advertisement.budget,
-                    "currency": advertisement.currency,
-                    "published_at": advertisement.published_at,
-                }
-
-            async for accepted in process_advertisements(
-                one_record(), source, processing_config, repository=repository
-            ):
-                yield accepted
-
         processor_task = asyncio.create_task(
-            process_queue(queue, repository, process_one, settings.collection.processing_workers)
+            process_queue(
+                queue, repository, make_processor(admin, repository),
+                settings.collection.processing_workers,
+            )
         )
+        kwork = KworkCollector(cookie=settings.kwork_cookie)
         collector_tasks = [
             asyncio.create_task(
                 run_platform(admin, platform, collector, queue),
                 name=f"collector:{platform}",
             )
             for platform, collector in (
-                ("fl_ru", FlCollector()), ("kwork", KworkCollector()), ("youdo", YouDoCollector())
+                ("fl_ru", FlCollector()), ("kwork", kwork), ("youdo", YouDoCollector())
             )
         ]
         collector_tasks.append(asyncio.create_task(telegram.run(admin, queue), name="collector:telegram"))
@@ -205,6 +215,7 @@ async def run_application(settings: Settings) -> None:
             for task in collector_tasks:
                 task.cancel()
             await asyncio.gather(*collector_tasks, return_exceptions=True)
+            await kwork.aclose()
             processor_stopped = False
             try:
                 await asyncio.wait_for(queue.join(), timeout=30)

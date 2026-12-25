@@ -48,6 +48,16 @@ class SQLiteAdvertisementRepository(AdvertisementRepositoryProtocol):
                 try:
                     await connection.execute("BEGIN IMMEDIATE")
                     async with connection.execute(
+                        """SELECT 1 FROM cleared_ads WHERE id = ? OR content_hash = ?
+                           OR (source_platform = ? AND source_name = ? AND external_id = ?)""",
+                        (str(advertisement.id), advertisement.content_hash,
+                         advertisement.source_platform, advertisement.source_name,
+                         advertisement.external_id),
+                    ) as cursor:
+                        if await cursor.fetchone():
+                            await connection.rollback()
+                            return False
+                    async with connection.execute(
                         """INSERT INTO advertisements VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                            ON CONFLICT (source_platform, source_name, external_id) DO NOTHING""",
                         (
@@ -85,8 +95,9 @@ class SQLiteAdvertisementRepository(AdvertisementRepositoryProtocol):
     async def contains_content_hash(self, content_hash: str) -> bool:
         async with open_database(self._path) as connection:
             async with connection.execute(
-                "SELECT 1 FROM advertisements WHERE content_hash = ? LIMIT 1",
-                (content_hash,),
+                """SELECT 1 FROM advertisements WHERE content_hash = ?
+                   UNION ALL SELECT 1 FROM cleared_ads WHERE content_hash = ? LIMIT 1""",
+                (content_hash, content_hash),
             ) as cursor:
                 return await cursor.fetchone() is not None
 

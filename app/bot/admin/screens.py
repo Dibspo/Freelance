@@ -21,7 +21,7 @@ WORD_LABELS = {
 PLATFORM_OPTIONS = {
     "telegram": "Сбор идёт по мере поступления сообщений. Интервал задаёт паузу после сбоя.",
     "fl_ru": f"Публичная RSS-лента: {DEFAULT_FEED_URL}",
-    "kwork": "Коллектор недоступен. Разрешённый публичный канал для сбора пока не найден.",
+    "kwork": "Первая страница общей выдачи Kwork. Действуют общие ключевые слова и фильтры.",
     "youdo": "Коллектор недоступен. Разрешённый публичный канал для сбора пока не найден.",
 }
 
@@ -208,6 +208,7 @@ async def render(service: "AdminService", route: Route) -> Screen:
         return Screen(
             heading("⚙️ Панель управления", counts),
             [
+                [button("Просмотреть объявления", "review_pending")],
                 [button("📡 Источники", "sources"), button("🔑 Ключевые слова", "words", "include")],
                 [button("🚫 Стоп-слова", "words", "exclude"), button("📋 Объявления", "ads")],
                 [button("⚙️ Настройки", "settings"), button("📊 Статистика", "stats")],
@@ -268,11 +269,24 @@ async def render(service: "AdminService", route: Route) -> Screen:
                 back("word_list", kind, "remove", offset),
             ],
         )
-    if name == "ads":
+    if name in {"ads", "clear_prompt", "empty_ads"}:
+        stats = await service.stats("all")
+        if name == "clear_prompt" and stats.total:
+            return Screen(
+                "⚠️ Очистка объявлений\n\n"
+                "Вы действительно хотите удалить все объявления?\n\n"
+                f"Непросмотренные: {stats.pending}\n"
+                f"Интересные: {stats.interested}\n"
+                f"Неинтересные: {stats.rejected}\n\n"
+                f"Всего будет удалено: {stats.total}\n\n"
+                "Это действие нельзя отменить.",
+                [[button("🗑 Подтвердить", "clear_ads", stats.revision), button("Отмена", "ads")]],
+            )
         return Screen(
-            heading("📋 Объявления", fmt.status_counts(await service.stats("all"))),
+            heading("📋 Объявления", fmt.status_counts(stats)),
             [[button(label, "ads_page", status.value, 0)] for status, label in fmt.STATUS_LABELS.items()]
-            + [back("main")],
+            + [[button("🗑 Очистить всё", "clear_prompt" if stats.total else "empty_ads")],
+               back("main")],
         )
     if name in {"ads_page", "status_choice", "restore_confirm"}:
         return await ads_screen(service, route)

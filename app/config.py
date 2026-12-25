@@ -115,6 +115,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("FM_TELEGRAM_API_HASH", "TG_API_HASH"),
     )
     telegram_bot_token: SecretStr | None = None
+    kwork_cookie: SecretStr | None = None
     telegram_bot_proxy: SecretStr | None = None
     telegram_session_path: Path = Path("telegram_session.session")
     telegram_sources: tuple[str, ...] = ()

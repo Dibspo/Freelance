@@ -12,13 +12,13 @@ from uuid import UUID
 
 from ..config import Settings
 from ..database.admin import AdminRepository, AdvertisementStatistics, TelegramPeer
+from ..database.review import ReviewRepository
 from ..models import Advertisement, ReviewStatus
 from ..processing.normalizer import normalize_text
 
 PLATFORMS = ("telegram", "kwork", "fl_ru", "youdo")
 KEYWORD_FIELDS = {"include": "include_keywords", "exclude": "exclude_keywords"}
 UNAVAILABLE_PLATFORMS = {
-    "kwork": "Сбор Kwork недоступен по правилам площадки.",
     "youdo": "Сбор YouDo недоступен: нет разрешённой публичной ленты.",
 }
 PERIOD_DAYS = {"day": 1, "week": 7, "month": 30, "all": None}
@@ -82,6 +82,7 @@ class AdminService:
         self._settings = settings
         self._validate_telegram = validate_telegram
         self._repository = AdminRepository(settings.database_path)
+        self.reviews = ReviewRepository(settings.database_path)
         self._lock = asyncio.Lock()
         self._telegram_lock = asyncio.Lock()
         self._condition = asyncio.Condition()
@@ -346,4 +347,8 @@ class AdminService:
             raise AdminValidationError("Недопустимый идентификатор объявления.") from None
         if not isinstance(expected_status, ReviewStatus) or not isinstance(new_status, ReviewStatus):
             raise AdminValidationError("Недопустимый статус объявления.")
-        return await self._repository.change_status(identifier, expected_status, new_status)
+        async with self.reviews.interactions:
+            return await self._repository.change_status(identifier, expected_status, new_status)
+
+    async def clear_ads(self, revision: int) -> list[tuple[int, int]] | None:
+        return await self.reviews.clear_ads(revision)

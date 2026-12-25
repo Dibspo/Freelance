@@ -1,6 +1,6 @@
 # Freelance Monitor
 
-Local asynchronous foundation for a freelance advertisement monitor. The planned sources are Kwork, FL.ru, YouDo and Telegram channels, with batched Telegram bot notifications.
+Freelance Monitor collects projects from Kwork, FL.ru and Telegram and sends batched Telegram bot notifications.
 
 ## Development on Windows
 
@@ -55,7 +55,7 @@ Copy `.env.example` to `.env` if no local configuration exists. The application 
 - `FM_TELEGRAM_BOT_PROXY` is an optional proxy address for Telegram Bot API requests.
 - `FM_TELEGRAM_SESSION_PATH` defaults to `telegram_session.session` in the project root. Session files are ignored by Git.
 - `FM_TELEGRAM_SOURCES` is a JSON list of Telegram usernames or peer IDs to monitor, for example `["@jobs_channel", "-1001234567890"]`. The authenticated account must already have access; the collector does not join chats.
-- `FM_SOURCES__FL_RU`, `FM_SOURCES__KWORK`, `FM_SOURCES__YOUDO`, and `FM_SOURCES__TELEGRAM` enable source collectors. FL.ru is enabled by default. Kwork and YouDo currently report their known access restrictions.
+- `FM_SOURCES__FL_RU`, `FM_SOURCES__KWORK`, `FM_SOURCES__YOUDO`, and `FM_SOURCES__TELEGRAM` enable source collectors. FL.ru is enabled by default. Kwork is off by default. YouDo is unavailable.
 - `FM_COLLECTION__INTERVAL_SECONDS` defaults to 300.
 - `FM_COLLECTION__QUEUE_CAPACITY` defaults to 100.
 - `FM_COLLECTION__PROCESSING_WORKERS` defaults to 2.
@@ -71,12 +71,38 @@ Copy `.env.example` to `.env` if no local configuration exists. The application 
 
 1. Start the application with `start.bat`. Open a private chat with the bot using a Telegram account listed in `FM_NOTIFICATIONS__AUTHORIZED_USER_IDS`.
 2. Send `/admin`. The control panel shows the enabled platforms and counts from SQLite.
-3. Use **Источники** to change the FL.ru polling interval or manage Telegram chats. For Telegram, enter a username such as `@jobs_channel` or a signed peer ID known to the authenticated Telethon session. The account must be able to read the chat. The Telegram interval controls retries after a failed stream, while messages are received continuously. FL.ru uses its fixed public RSS feed. Kwork and YouDo are unavailable until a permitted interface exists.
+3. Use **Источники** to change the FL.ru polling interval or manage Telegram chats. For Telegram, enter a username such as `@jobs_channel` or a signed peer ID known to the authenticated Telethon session. The account must be able to read the chat. The Telegram interval controls retries after a failed stream, while messages are received continuously. FL.ru uses its fixed public RSS feed. Use **Kwork** to enable the general results page and set its polling interval.
 4. Use **Ключевые слова** and **Стоп-слова** to add one entry per line and remove individual entries. Stop words take precedence. Changes affect subsequent processing.
 5. Use **Объявления** to browse the three review statuses and change an advertisement's status. Restoring a rejected advertisement requires confirmation. Previously batched advertisements keep their original batch and can be reopened in that batch or accessed in the panel.
 6. Use **Настройки** for notification and collection intervals, maximum advertisement age, and the optional budget filter. **Статистика** counts saved advertisements by collection time and source. Duplicate and filtered attempts are not tracked.
 
 The first application run with a bot seeds the editable values from the configuration into SQLite. After seeding, the panel's saved values take precedence for those settings. Bot credentials, Telethon credentials, account session path, authorized users and timezone still come from application configuration. The panel and unfinished input can be reopened with `/admin` after a bot restart.
+
+## Kwork
+
+Run `start.bat` or `uv sync --locked --python 3.12` from the project root to install the local package in `app/collectors/kwork-parser` and its HTTPX and Selectolax dependencies. For an existing database use **/admin → Источники → Kwork → Включить**. The saved interval controls subsequent passes.
+
+The collector requests the first page of the general project list once per pass. Projects that leave that page between polls may be missed. The shared worker applies the current keyword, stop-word and budget filters. Budget uses the desired amount in RUB, falling back to the maximum when the desired amount is missing. Kwork supplies a retrieval timestamp. Publication time stays unknown, so the age filter allows these projects.
+
+Public results work with an empty `FM_KWORK_COOKIE`. For authenticated access set this optional secret in the Freelance Monitor root `.env` and restart. HTTPX uses environment proxy settings. The client reuses connections and respects retry delays. A failed request or unrecognized page is logged as a source error and retried on a later pass.
+
+## Keyword matching
+
+Enter one word or phrase per line in **Ключевые слова** or **Стоп-слова**. A match in either the title or the description is sufficient. Any stop word takes priority. An empty inclusion list allows all ads that pass the other filters.
+
+Matching ignores case and repeated whitespace. Phrases must appear in order within one field. English terms use whole words, so `java` excludes `JavaScript` from its matches. Punctuation in terms such as `C++` and `Node.js` is literal. Russian words use the first dictionary analysis from local `pymorphy3` for both lists. For example, `бот` matches `бота` and `Telegram-ботов` but skips `заработок`. Ambiguous words can have several readings.
+
+The worker reads the current SQLite-backed settings for each incoming ad. Changes apply to the next ad processed. Previously stored ads keep their review status.
+
+## Reviewing and clearing advertisements
+
+Open a batch with **Посмотреть**. **Интересно** saves the decision and leaves the message without buttons. **Не интересно** immediately rejects the ad and requests deletion of its message. Both move to the next pending ad. **Завершить просмотр** closes the session and requests deletion of the current card without changing its status. Open the notification again to resume. After upgrading, reopen the batch if an older card has no recorded message ID.
+
+**Скрыть** dismisses the notification for that recipient and requests its deletion. Other recipients keep their notifications. Pending ads remain available in **/admin → Объявления → Непросмотренные**.
+
+**/admin → Объявления → 🗑 Очистить всё** shows counts across all statuses. Confirming permanently clears ads for everyone, including their batches, deliveries and active sessions. A changed list requires fresh confirmation. The action is disabled when empty. SQLite schema 6 retains IDs and content hashes to prevent reimport, along with settings, keywords, sources and Telegram checkpoints. Statistics use the remaining ads. New ads written after cleanup appear normally.
+
+The bot attempts to delete tracked pending review cards and obsolete notifications, leaving saved messages in place. If Telegram refuses deletion, the bot tries to remove the keyboard. An old message may remain visible, but its expired buttons cannot change a new review.
 
 ## Architecture
 
@@ -94,6 +120,6 @@ Application code is grouped under `app/`:
 
 Collectors implement the shared `Collector` protocol and perform one collection pass. The application coordinates writes and owns collection scheduling and buffering.
 
-The FL.ru collector reads the public RSS feed at `https://www.fl.ru/rss/all.xml`. Kwork and YouDo report unavailable sources due to access restrictions and lack of a documented permitted public feed. Telegram uses Telethon for explicitly configured peers already accessible to the authorized account, with persistent per-chat checkpoints. Live authentication requires a local authorized session.
+The FL.ru collector reads the public RSS feed at `https://www.fl.ru/rss/all.xml`. YouDo reports an unavailable source. Telegram uses Telethon for explicitly configured peers already accessible to the authorized account, with persistent per-chat checkpoints. Live authentication requires a local authorized session.
 
-The application targets Python 3.12 on Windows and future Ubuntu ARM64. The foundation makes no network requests during startup. See `PLAN.md` for subsequent phases.
+The application targets Python 3.12 on Windows and future Ubuntu ARM64. Startup with a configured bot token checks Telegram connectivity. See `PLAN.md` for subsequent phases.

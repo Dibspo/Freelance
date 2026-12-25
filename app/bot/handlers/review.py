@@ -9,7 +9,39 @@ from aiogram.types import CallbackQuery, Message
 from ...database.review import ReviewRepository
 from ...models import ReviewStatus
 from ..formatter import format_advertisement
-from ..keyboards import batch_keyboard, confirm_keyboard, review_keyboard
+from ..cleanup import retire_message
+from ..keyboards import review_keyboard
+
+
+async def display(repository: ReviewRepository, query: CallbackQuery, batch_id: str | None, item) -> None:
+    position, ad = item
+    total = await repository.review_size(query.from_user.id, batch_id)
+    sent = await query.message.answer(
+        format_advertisement(ad, position, total),
+        reply_markup=review_keyboard(str(ad.id)), parse_mode="HTML",
+    )
+    await repository.bind_message(
+        query.from_user.id, str(ad.id), query.message.chat.id, sent.message_id,
+    )
+
+
+async def open_review(
+    repository: ReviewRepository, query: CallbackQuery, batch_id: str | None,
+) -> str | None:
+    """Open a review while the caller holds the shared interaction lock."""
+    user = query.from_user.id
+    item = await repository.start_or_resume(user, batch_id)
+    session = await repository.get_session(user)
+    if item is None:
+        if session:
+            return "Сначала завершите текущий просмотр объявлений."
+        if batch_id is None:
+            return "Нет непросмотренных объявлений"
+        return "Нет объявлений, ожидающих просмотра."
+    if session["message_id"] is not None:
+        return "Просмотр уже открыт"
+    await display(repository, query, batch_id, item)
+    return None
 
 
 def create_review_router(repository: ReviewRepository, authorized_user_ids: tuple[int, ...]) -> Router:
@@ -31,95 +63,58 @@ def create_review_router(repository: ReviewRepository, authorized_user_ids: tupl
         await query.answer("Нет доступа", show_alert=True)
         return False
 
-    async def show_next(query: CallbackQuery, batch_id: str, ad_id: str) -> None:
-        next_item = await repository.advance(query.from_user.id, batch_id, ad_id)
-        if next_item is None:
-            await query.message.answer("Все объявления в этой подборке обработаны.")
-            return
-        position, ad = next_item
-        total = len(await repository.get_batch(batch_id))
-        await query.message.answer(format_advertisement(ad, position, total),
-                                   reply_markup=review_keyboard(str(ad.id)), parse_mode="HTML")
-
-    @router.callback_query(lambda q: q.data and q.data.startswith("batch:"))
-    async def batch_action(query: CallbackQuery) -> None:
+    @router.callback_query(lambda q: q.data and q.data.startswith(("batch:", "review:")))
+    async def action(query: CallbackQuery) -> None:
         if not await allowed(query):
             return
         try:
-            action, batch_id = query.data.split(":")[1:]
-            UUID(batch_id)
+            kind, choice, raw_id = query.data.split(":")
+            identifier = str(UUID(raw_id))
         except (ValueError, AttributeError):
             await query.answer("Некорректная кнопка", show_alert=True)
             return
-        if action == "hide":
-            await query.message.edit_reply_markup(reply_markup=None)
-            await query.answer("Подборка скрыта")
+        if not isinstance(query.message, Message) or query.message.chat.id != query.from_user.id:
+            await query.answer("Кнопка устарела")
             return
-        if action != "view":
-            await query.answer("Неизвестное действие", show_alert=True)
-            return
-        item = await repository.start_or_resume(query.from_user.id, batch_id)
-        await query.answer()
-        if item is None:
-            active = await repository.get_session(query.from_user.id)
-            text = ("Сначала завершите текущий просмотр объявлений." if active
-                    else "В этой подборке нет объявлений, ожидающих просмотра.")
-            await query.message.answer(text)
-            return
-        position, ad = item
-        items = await repository.get_batch(batch_id)
-        await query.message.answer(format_advertisement(ad, position, len(items)),
-                                   reply_markup=review_keyboard(str(ad.id)), parse_mode="HTML")
-
-    @router.callback_query(lambda q: q.data and q.data.startswith("review:"))
-    async def review_action(query: CallbackQuery) -> None:
-        if not await allowed(query):
-            return
-        try:
-            _, action, raw_id = query.data.split(":")
-            ad_id = str(UUID(raw_id))
-        except (ValueError, AttributeError):
-            await query.answer("Некорректная кнопка", show_alert=True)
-            return
-        if action == "no":
-            await query.message.edit_reply_markup(reply_markup=confirm_keyboard(ad_id))
-            await query.answer()
-            return
-        if action == "cancel":
-            await query.message.edit_reply_markup(reply_markup=review_keyboard(ad_id))
-            await query.answer("Действие отменено")
-            return
-        status = ReviewStatus.INTERESTED if action in {"yes", "confirm"} else None
-        if action == "confirm":
-            status = ReviewStatus.NOT_INTERESTED
-        if status is None:
-            await query.answer("Неизвестное действие", show_alert=True)
-            return
-        session = await repository.get_session(query.from_user.id)
-        if not session or session["advertisement_id"] != ad_id:
-            await query.answer("Эта кнопка уже неактуальна", show_alert=True)
-            return
-        changed = await repository.update_review(query.from_user.id, ad_id, status)
-        batch_id = session["batch_id"]
-        if not changed:
-            await query.answer("Объявление уже обработано", show_alert=True)
-            current = await repository.get_session(query.from_user.id)
-            if current and current["advertisement_id"] == ad_id and current["batch_id"] == batch_id:
-                try:
-                    await query.message.edit_reply_markup(reply_markup=None)
-                except Exception:
-                    pass
-                await show_next(query, batch_id, ad_id)
-            return
-        try:
-            if status == ReviewStatus.INTERESTED:
-                await query.message.edit_reply_markup(reply_markup=None)
+        async with repository.interactions:
+            if kind == "batch":
+                toast = await batch_action(query, choice, identifier)
             else:
-                await query.message.delete()
-        except Exception:
-            # DB state is authoritative; still advance the persistent session.
-            pass
-        await show_next(query, batch_id, ad_id)
-        await query.answer("Сохранено")
+                toast = await review_action(query, choice, identifier)
+        await query.answer(toast)
+
+    async def batch_action(query: CallbackQuery, choice: str, batch_id: str) -> str | None:
+        user = query.from_user.id
+        mid = query.message.message_id
+        if not await repository.delivery_matches(batch_id, user, user, mid):
+            return "Кнопка устарела"
+        if choice == "hide":
+            await repository.dismiss(batch_id, user)
+            await retire_message(query.bot, user, mid)
+            return None
+        if choice != "view":
+            return "Неизвестное действие"
+        return await open_review(repository, query, batch_id)
+
+    async def review_action(query: CallbackQuery, choice: str, ad_id: str) -> str | None:
+        user = query.from_user.id
+        mid = query.message.message_id
+        session = await repository.get_session(user)
+        if (not session or session["advertisement_id"] != ad_id
+                or session["chat_id"] != user or session["message_id"] != mid
+                or choice not in {"yes", "no", "finish"}):
+            return "Кнопка устарела"
+        if choice == "finish":
+            if await repository.finish(user, ad_id):
+                await retire_message(query.bot, user, mid)
+            return None
+        status = ReviewStatus.INTERESTED if choice == "yes" else ReviewStatus.NOT_INTERESTED
+        changed = await repository.update_review(user, ad_id, status)
+        await retire_message(query.bot, user, mid, delete=changed and choice == "no")
+        batch_id = session["batch_id"]
+        item = await repository.advance(user, batch_id, ad_id)
+        if item:
+            await display(repository, query, batch_id, item)
+        return "Сохранено" if changed else "Объявление уже обработано"
 
     return router

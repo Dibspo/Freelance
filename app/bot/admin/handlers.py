@@ -14,6 +14,8 @@ from aiogram.types import CallbackQuery, LinkPreviewOptions, Message
 
 from ...models import ReviewStatus
 from ...services.admin import AdminService, AdminValidationError
+from ..cleanup import retire_message
+from ..handlers.review import open_review
 from .keyboards import Route, keyboard
 from .screens import Screen, input_screen, render
 from .states import AdminForm, input_description, parse_setting
@@ -192,6 +194,25 @@ def create_admin_router(service: AdminService, authorized_user_ids: tuple[int, .
         if slow_validation:
             await acknowledge(query, "Проверяю доступ к источникам…")
         try:
+            if action[0] == "review_pending":
+                async with service.reviews.interactions:
+                    toast = await open_review(service.reviews, query, None)
+                await acknowledge(query, toast)
+                return
+            if action[0] == "clear_ads":
+                await state.update_data(nonce=None)
+                messages = await service.clear_ads(action[1])
+                if messages is None:
+                    await show_route(bot, message.chat.id, state, ("clear_prompt",))
+                    await acknowledge(query, "Список изменился. Проверьте количество ещё раз.")
+                    return
+                try:
+                    await acknowledge(query, "Объявления очищены.")
+                    await show_route(bot, message.chat.id, state, ("ads",))
+                finally:
+                    for chat, mid in messages:
+                        await retire_message(bot, chat, mid)
+                return
             if action[0] == "input":
                 _, *form = action
                 await present(
