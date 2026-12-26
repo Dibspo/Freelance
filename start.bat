@@ -2,6 +2,18 @@
 setlocal
 cd /d "%~dp0"
 
+where uv >nul 2>nul
+if not errorlevel 1 (
+    set "UV_PROJECT_ENVIRONMENT=.venv312"
+    uv sync --locked --python 3.12 --inexact
+    if errorlevel 1 (
+        echo Failed to prepare the locked Python environment.
+        pause
+        exit /b 1
+    )
+    goto configured
+)
+
 if not exist ".venv312\Scripts\python.exe" (
     echo Creating Python 3.12 environment...
     where py >nul 2>nul
@@ -37,6 +49,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
+:configured
 if not exist ".env" (
     copy ".env.example" ".env" >nul
     echo Created .env from the template. Add the bot token and authorized user IDs to run the Telegram bot.

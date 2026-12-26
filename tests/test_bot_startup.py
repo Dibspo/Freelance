@@ -7,6 +7,24 @@ from aiogram.methods import GetMe
 import app.main as startup
 
 
+@pytest.mark.parametrize(("recipients", "field"), [
+    ("[]", "FM_NOTIFICATIONS__AUTHORIZED_USER_IDS"),
+    ("42", "FM_TELEGRAM_BOT_TOKEN"),
+    ("[true]", "authorized_user_ids"),
+])
+def test_invalid_bot_configuration_exits_cleanly(tmp_path, monkeypatch, caplog, recipients, field):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("FM_TELEGRAM_BOT_TOKEN", "fixture-secret")
+    monkeypatch.setenv("FM_NOTIFICATIONS__AUTHORIZED_USER_IDS", recipients)
+    monkeypatch.setenv("FM_DATABASE_PATH", str(tmp_path / "fixture.sqlite3"))
+    monkeypatch.setattr(startup, "configure_logging", Mock())
+    with pytest.raises(SystemExit) as exc:
+        startup.main()
+    assert exc.value.code == 1
+    assert field in caplog.text
+    assert "fixture-secret" not in caplog.text
+
+
 @pytest.mark.asyncio
 async def test_connect_bot_retries_transient_network_error(monkeypatch):
     bot = Mock()

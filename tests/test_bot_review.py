@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from aiogram.types import Message
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.methods import EditMessageText
+from aiogram.types import KeyboardButton, Message, ReplyKeyboardMarkup
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -71,12 +73,22 @@ async def test_unauthorized_callback_is_rejected():
 async def test_start_command_answers_authorized_and_unauthorized_users(user_id, expected):
     router = create_review_router(MagicMock(), (77,))
     handler = router.message.handlers[0].callback
-    message = MagicMock(from_user=MagicMock(id=user_id))
+    message = MagicMock(from_user=MagicMock(id=user_id), chat=SimpleNamespace(type="private"))
     message.answer = AsyncMock()
 
     await handler(message)
 
-    message.answer.assert_awaited_once_with(expected)
+    if user_id == 99:
+        message.answer.assert_awaited_once_with(expected)
+        return
+    message.answer.assert_awaited_once()
+    assert message.answer.await_args.args == (expected,)
+    markup = message.answer.await_args.kwargs["reply_markup"]
+    assert isinstance(markup, ReplyKeyboardMarkup)
+    assert markup.keyboard == [[KeyboardButton(text="Меню")]]
+    assert markup.resize_keyboard is True
+    assert markup.is_persistent is True
+    assert markup.one_time_keyboard is False
 
 
 
@@ -103,6 +115,20 @@ async def review_fixture(tmp_path):
         await router.callback_query.handlers[0].callback(query)
 
     return ads, review, batch, items, bot, message, click
+
+
+@pytest.mark.asyncio
+async def test_deleted_card_is_replaced_without_advancing_review(tmp_path):
+    ads, review, batch, items, bot, message, click = await review_fixture(tmp_path)
+    await click(f"batch:view:{batch}", 10)
+    bot.edit_message_text.side_effect = TelegramBadRequest(
+        EditMessageText(text="fixture"), "Bad Request: message to edit not found",
+    )
+    await click(f"batch:view:{batch}", 10)
+    assert message.answer.await_count == 2
+    assert (await review.get_session(77))["message_id"] == 12
+    await click(f"review:yes:{items[0].id}", 11)
+    assert (await ads.get(items[0].id)).review_status == ReviewStatus.PENDING
 
 
 @pytest.mark.asyncio

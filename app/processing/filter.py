@@ -99,18 +99,18 @@ async def process_advertisements(
             continue
         if advertisement.content_hash in seen_hashes:
             continue
+        if not _is_recent(advertisement, config, reference_time):
+            continue
+        if config.minimum_budget is not None and (
+            advertisement.budget is None or advertisement.budget < config.minimum_budget
+        ):
+            continue
         if _uses_russian(config):
             # Keep dictionary loading and morphology off the polling event loop.
             matches = await asyncio.to_thread(_matches_keywords, advertisement, config)
         else:
             matches = _matches_keywords(advertisement, config)
         if not matches:
-            continue
-        if not _is_recent(advertisement, config, reference_time):
-            continue
-        if config.minimum_budget is not None and (
-            advertisement.budget is None or advertisement.budget < config.minimum_budget
-        ):
             continue
         seen_hashes.add(advertisement.content_hash)
         if repository is not None and await repository.contains_content_hash(advertisement.content_hash):

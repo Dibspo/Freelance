@@ -3,7 +3,7 @@ sources:
   - name: fl.ru
     enabled: true
     interval_seconds: 300
-  - name: kwork.com
+  - name: kwork.ru
     enabled: false
     interval_seconds: 300
   - name: youdo.com

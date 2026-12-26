@@ -4,11 +4,11 @@ aiosqlite>=0.20,<1
 certifi>=2024.8.30
 -e ./app/collectors/kwork-parser
 playwright>=1.49,<2
+pydantic>=2.10,<3
 pydantic-settings>=2.7,<3
 pymorphy3>=2,<3
 telethon>=1.38,<2
 
-# Build and test dependencies
-setuptools>=75
+# Test dependencies (build tools are declared in pyproject.toml)
 pytest>=8,<10
 pytest-asyncio>=0.25,<2

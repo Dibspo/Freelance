@@ -11,10 +11,9 @@ from ..collectors.telegram import TelegramCollector
 from ..config import Settings
 from ..database.review import ReviewRepository
 from ..errors import SourceUnavailableError
-from ..models import Advertisement
 from .admin import AdminService, AdminSnapshot
 from .notifications import send_pending_batches
-from .scheduler import collect_once
+from .scheduler import ProcessingQueue, collect_once
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +39,7 @@ async def wait_for_interval(
 
 async def run_platform(
     admin: AdminService, platform: str, collector: Collector,
-    queue: asyncio.Queue[Advertisement | None],
+    queue: ProcessingQueue,
 ) -> None:
     """Keep a single worker per platform and finish any request already in flight."""
     def enabled(snapshot: AdminSnapshot) -> bool:
@@ -98,7 +97,7 @@ class TelegramRuntime:
         return tuple(source.peer for source in snapshot.telegram_sources if source.enabled)
 
     async def run(
-        self, admin: AdminService, queue: asyncio.Queue[Advertisement | None],
+        self, admin: AdminService, queue: ProcessingQueue,
     ) -> None:
         while True:
             snapshot = admin.snapshot
@@ -107,7 +106,8 @@ class TelegramRuntime:
                 await admin.wait_for_change(snapshot)
                 continue
             try:
-                await self._run_stream(admin, peers, queue)
+                if await self._run_stream(admin, peers, queue):
+                    continue
             except Exception as exc:
                 logger.warning("Telegram collection unavailable (%s)", type(exc).__name__)
             await wait_for_interval(
@@ -117,25 +117,34 @@ class TelegramRuntime:
 
     async def _run_stream(
         self, admin: AdminService, peers: tuple[str, ...],
-        queue: asyncio.Queue[Advertisement | None],
-    ) -> None:
+        queue: ProcessingQueue,
+    ) -> bool:
+        """Return True if a source change or a completed retry delay requires a restart."""
         async def watch_sources() -> None:
             while self._peers(snapshot := admin.snapshot) == peers:
                 await admin.wait_for_change(snapshot)
 
+        async def retry_partial_failure(collector: TelegramCollector) -> None:
+            await collector.retry_needed.wait()
+            await wait_for_interval(admin, lambda state: state.intervals["telegram"])
+
         async with self._lock:
             if self._peers(admin.snapshot) != peers:
-                return
+                return True
             self._collector = self._create(peers)
             worker = asyncio.create_task(collect_once(
                 self._collector, queue, lambda: self._peers(admin.snapshot) == peers,
+                wait_for_processing=True,
             ))
+            retry = asyncio.create_task(retry_partial_failure(self._collector))
         watcher = asyncio.create_task(watch_sources())
         try:
-            await asyncio.wait((worker, watcher), return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait((worker, watcher, retry), return_when=asyncio.FIRST_COMPLETED)
+            return watcher in done or retry in done
         finally:
             watcher.cancel()
+            retry.cancel()
             async with self._lock:
                 worker.cancel()
-                await asyncio.gather(watcher, worker, return_exceptions=True)
+                await asyncio.gather(watcher, worker, retry, return_exceptions=True)
                 self._collector = None

@@ -1,5 +1,6 @@
 """Exercise the Telegram administration router with mocked Bot API calls."""
 
+import asyncio
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -119,6 +120,42 @@ def service():
         ad_page=AsyncMock(),
         change_status=AsyncMock(return_value=True),
     )
+
+
+@pytest.mark.asyncio
+async def test_menu_reuses_panel_and_cancels_input(service):
+    telegram = Telegram(service)
+    await asyncio.gather(telegram.send("Меню"), telegram.send("Меню"))
+    assert isinstance(telegram.panel, EditMessageText)
+    assert telegram.panel.message_id == telegram.panel_id == 502
+    await telegram.click("🔑 Ключевые слова")
+    await telegram.click("➕ Добавить")
+    await telegram.send("Меню")
+    assert "Панель управления" in telegram.panel.text
+    await telegram.send("случайный ввод")
+    service.add_keywords.assert_not_awaited()
+    await telegram.send("/admin")
+    assert telegram.panel.message_id == telegram.panel_id == 502
+    telegram.failure = "Bad Request: message to edit not found"
+    await telegram.send("Меню")
+    assert telegram.panel_id == 503
+    assert isinstance(telegram.panel, SendMessage)
+
+
+@pytest.mark.asyncio
+async def test_menu_restricted_to_authorized_private_chats(service):
+    telegram = Telegram(service)
+    telegram.dispatcher.include_router(create_review_router(SimpleNamespace(), (77,)))
+    await telegram.send("Меню", user_id=99)
+    assert "авторизованным" in telegram.last_api_method.text
+    for update_id, text in enumerate(("/start", "Меню"), 2):
+        message = telegram.message_data(77, update_id, text)
+        message["chat"] = {"id": -123, "type": "group"}
+        await telegram.dispatcher.feed_raw_update(
+            telegram.bot, {"update_id": update_id, "message": message},
+        )
+        assert telegram.last_api_method.reply_markup is None
+    service.stats.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -456,7 +493,13 @@ async def test_review_all_from_admin(tmp_path):
     assert telegram.last_api_method.text == "Просмотр уже открыт"
     assert telegram.panel_id == panel_id + 1
     assert await review.start_or_resume(77, other) is None
-    await telegram.click("Интересно")
+    decision = telegram.data("Интересно")
+    current = await review.get_session(77)
+    await telegram.send("Меню")
+    assert telegram.panel.message_id == panel_id
+    assert await review.get_session(77) == current
+    start = telegram.data("Просмотреть объявления")
+    await telegram.click(callback_data=decision, message_id=current["message_id"])
     assert (await ads.get(first.id)).review_status == ReviewStatus.INTERESTED
     assert "Задача 2" in telegram.panel.text
     await telegram.click("Завершить просмотр")

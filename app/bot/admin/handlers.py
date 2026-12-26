@@ -16,6 +16,7 @@ from ...models import ReviewStatus
 from ...services.admin import AdminService, AdminValidationError
 from ..cleanup import retire_message
 from ..handlers.review import open_review
+from ..keyboards import MENU_TEXT
 from .keyboards import Route, keyboard
 from .screens import Screen, input_screen, render
 from .states import AdminForm, input_description, parse_setting
@@ -157,6 +158,7 @@ def create_admin_router(service: AdminService, authorized_user_ids: tuple[int, .
         )
 
     @router.message(Command("admin"))
+    @router.message(F.text == MENU_TEXT)
     async def admin_command(message: Message, state: FSMContext, bot: Bot) -> None:
         if not private_admin(message):
             await message.answer("Панель доступна авторизованным пользователям в личном чате.")

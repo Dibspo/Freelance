@@ -1,31 +1,16 @@
-"""Async SQLite connection lifecycle and local initialization."""
+"""Local SQLite initialization and schema migrations."""
 
-import asyncio
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from decimal import Decimal
 from pathlib import Path
-from uuid import UUID
 
 import aiosqlite
 
-from ..collectors.base import AdvertisementRepository as AdvertisementRepositoryProtocol
-from ..models import Advertisement, ReviewStatus, Source, UtcDatetime
+from . import open_database
+from .repository import SQLiteAdvertisementRepository
 
+__all__ = ["SCHEMA_VERSION", "SQLiteAdvertisementRepository", "initialize_database", "open_database"]
 
 SCHEMA_VERSION = 7
-_WRITE_LOCKS: dict[Path, asyncio.Lock] = {}
-
-
-@asynccontextmanager
-async def open_database(path: Path) -> AsyncIterator[aiosqlite.Connection]:
-    await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True)
-    async with aiosqlite.connect(path, timeout=5) as connection:
-        connection.row_factory = aiosqlite.Row
-        async with connection.execute("PRAGMA foreign_keys = ON"):
-            pass
-        yield connection
 
 
 async def initialize_database(path: Path) -> None:
@@ -238,7 +223,3 @@ async def _migrate(connection: aiosqlite.Connection) -> None:
         )
         await connection.execute("RELEASE pending_review")
     await connection.commit()
-
-
-
-from .repository import SQLiteAdvertisementRepository  # noqa: E402

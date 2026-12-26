@@ -1,4 +1,4 @@
-﻿"""Local initialization entry point."""
+﻿"""Local initialization and bot lifecycle."""
 
 import asyncio
 import contextlib
@@ -10,11 +10,15 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.exceptions import TelegramNetworkError, TelegramUnauthorizedError
 from aiogram.fsm.storage.memory import SimpleEventIsolation
+from aiogram.utils.token import TokenValidationError
+from pydantic import ValidationError
+from pydantic_settings import SettingsError
 
 from app.bot.admin import create_admin_router
 from app.bot.handlers.review import create_review_router
 from app.config import Settings, application_timezone
-from app.database.connection import SQLiteAdvertisementRepository, initialize_database
+from app.database.connection import initialize_database
+from app.database.repository import SQLiteAdvertisementRepository
 from app.database.review import ReviewRepository
 from app.collectors.fl import FlCollector
 from app.collectors.kwork import KworkCollector
@@ -25,7 +29,7 @@ from app.processing.filter import ProcessingConfig, process_advertisements
 from app.logging_config import configure_logging
 from app.services.admin import AdminService
 from app.services.runtime import TelegramRuntime, run_notifications, run_platform
-from app.services.scheduler import process_queue
+from app.services.scheduler import ProcessingQueue, process_queue
 
 logger = logging.getLogger(__name__)
 
@@ -111,9 +115,9 @@ async def connect_bot(bot: Bot, *, via_proxy: bool = False) -> None:
 
 async def run_bot(settings: Settings) -> None:
     if settings.telegram_bot_token is None:
-        raise RuntimeError("FM_TELEGRAM_BOT_TOKEN is required to run the bot")
+        raise BotStartupError("FM_TELEGRAM_BOT_TOKEN is required to run the bot")
     if not settings.notifications.authorized_user_ids:
-        raise RuntimeError("FM_NOTIFICATIONS__AUTHORIZED_USER_IDS must contain at least one Telegram user ID")
+        raise BotStartupError("FM_NOTIFICATIONS__AUTHORIZED_USER_IDS must contain at least one Telegram user ID")
     await run_application(settings)
 
 
@@ -154,7 +158,7 @@ async def run_application(settings: Settings) -> None:
     telegram = TelegramRuntime(settings)
     admin = AdminService(settings, telegram.validate, timezone=application_timezone(settings.timezone))
     await admin.load()
-    queue: asyncio.Queue[Advertisement | None] = asyncio.Queue(
+    queue: ProcessingQueue = asyncio.Queue(
         maxsize=settings.collection.queue_capacity
     )
     repository = SQLiteAdvertisementRepository(settings.database_path)
@@ -173,12 +177,19 @@ async def run_application(settings: Settings) -> None:
             raise
 
     session = None
-    bot = None
-    try:
+    async with contextlib.AsyncExitStack() as resources:
+        if browser is not None:
+            resources.push_async_callback(browser.close)
         if settings.telegram_bot_proxy is not None:
             session = create_proxy_session(settings.telegram_bot_proxy.get_secret_value())
+            resources.push_async_callback(session.close)
             logger.info("Telegram Bot API will use the configured SOCKS5 proxy.")
-        bot = Bot(settings.telegram_bot_token.get_secret_value(), session=session)
+        try:
+            bot = Bot(settings.telegram_bot_token.get_secret_value(), session=session)
+        except TokenValidationError:
+            raise BotStartupError("Invalid FM_TELEGRAM_BOT_TOKEN format.") from None
+        if session is None:
+            resources.push_async_callback(bot.session.close)
         await connect_bot(bot, via_proxy=session is not None)
         dispatcher = Dispatcher(events_isolation=SimpleEventIsolation())
         review_repository = ReviewRepository(settings.database_path)
@@ -188,13 +199,14 @@ async def run_application(settings: Settings) -> None:
             create_review_router(review_repository, authorized_users)
         )
 
+        kwork = KworkCollector(cookie=settings.kwork_cookie)
+        resources.push_async_callback(kwork.aclose)
         processor_task = asyncio.create_task(
             process_queue(
                 queue, repository, make_processor(admin, repository),
                 settings.collection.processing_workers,
             )
         )
-        kwork = KworkCollector(cookie=settings.kwork_cookie)
         collector_tasks = [
             asyncio.create_task(
                 run_platform(admin, platform, collector, queue),
@@ -215,7 +227,6 @@ async def run_application(settings: Settings) -> None:
             for task in collector_tasks:
                 task.cancel()
             await asyncio.gather(*collector_tasks, return_exceptions=True)
-            await kwork.aclose()
             processor_stopped = False
             try:
                 await asyncio.wait_for(queue.join(), timeout=30)
@@ -231,17 +242,18 @@ async def run_application(settings: Settings) -> None:
                 await processor_task
             with contextlib.suppress(asyncio.CancelledError):
                 await notifier
-    finally:
-        if bot is not None:
-            await bot.session.close()
-        elif session is not None:
-            await session.close()
-        if browser is not None:
-            await browser.close()
 
 
 def main() -> None:
-    settings = Settings()
+    try:
+        settings = Settings()
+    except ValidationError as exc:
+        fields = (".".join(map(str, error["loc"])) for error in exc.errors(include_input=False))
+        logger.error("Invalid configuration fields: %s", ", ".join(fields))
+        raise SystemExit(1) from None
+    except SettingsError:
+        logger.error("Cannot parse configuration. Check JSON lists in .env and environment variables.")
+        raise SystemExit(1) from None
     configure_logging(settings.log_level)
     if settings.telegram_bot_token is None:
         asyncio.run(initialize(settings))

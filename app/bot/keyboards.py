@@ -1,6 +1,20 @@
-"""Russian inline keyboards for advertisement review."""
+"""Russian menu and advertisement review keyboards."""
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import (
+    InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup,
+)
+
+
+MENU_TEXT = "Меню"
+
+
+def menu_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text=MENU_TEXT)]],
+        resize_keyboard=True,
+        is_persistent=True,
+        one_time_keyboard=False,
+    )
 
 
 def batch_keyboard(batch_id: str) -> InlineKeyboardMarkup:

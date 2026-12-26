@@ -4,19 +4,30 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import aclosing, nullcontext
+from dataclasses import dataclass
 
-from ..collectors.base import Collector
-from ..collectors.base import AdvertisementRepository
+from ..collectors.base import AdvertisementRepository, Collector
 from ..errors import SourceUnavailableError
 from ..models import Advertisement
 
 logger = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True, slots=True)
+class _PendingWrite:
+    advertisement: Advertisement
+    completed: asyncio.Future[bool]
+
+
+type ProcessingQueue = asyncio.Queue[Advertisement | _PendingWrite | None]
+
+
 async def collect_once(
     collector: Collector,
-    queue: asyncio.Queue[Advertisement | None],
+    queue: ProcessingQueue,
     accepting: Callable[[], bool] = lambda: True,
+    *,
+    wait_for_processing: bool = False,
 ) -> bool:
     """Run one pass and close the collector stream before the next cycle."""
     try:
@@ -25,7 +36,14 @@ async def collect_once(
             async for advertisement in records:
                 if not accepting():
                     break
-                await queue.put(advertisement)
+                if wait_for_processing:
+                    # Advancing the Telegram iterator commits its checkpoint.
+                    completed = asyncio.get_running_loop().create_future()
+                    await queue.put(_PendingWrite(advertisement, completed))
+                    if not await completed:
+                        return False
+                else:
+                    await queue.put(advertisement)
         return True
     except SourceUnavailableError as exc:
         logger.warning("%s collection unavailable: %s", collector.source.name, exc)
@@ -34,28 +52,8 @@ async def collect_once(
     return False
 
 
-async def collect_forever(
-    collector: Collector,
-    queue: asyncio.Queue[Advertisement | None],
-    interval_seconds: int,
-    stopping: asyncio.Event,
-    *,
-    continuous: bool = False,
-) -> None:
-    """Run one collector at a time and isolate failures between cycles."""
-    while not stopping.is_set():
-        completed = await collect_once(collector, queue, lambda: not stopping.is_set())
-        if completed and continuous:
-            return
-
-        try:
-            await asyncio.wait_for(stopping.wait(), timeout=interval_seconds)
-        except TimeoutError:
-            pass
-
-
 async def process_queue(
-    queue: asyncio.Queue[Advertisement | None],
+    queue: ProcessingQueue,
     repository: AdvertisementRepository,
     processor: Callable[[Advertisement], AsyncIterator[Advertisement]],
     workers: int,
@@ -63,17 +61,22 @@ async def process_queue(
     """Process a bounded queue with a fixed number of workers."""
     async def worker() -> None:
         while True:
-            advertisement = await queue.get()
+            item = await queue.get()
+            success = False
             try:
-                if advertisement is None:
+                if item is None:
                     return
+                advertisement = item.advertisement if isinstance(item, _PendingWrite) else item
                 async for accepted in processor(advertisement):
                     await repository.add(accepted)
+                success = True
             except asyncio.CancelledError:
                 raise
             except Exception:
                 logger.exception("Advertisement processing failed")
             finally:
+                if isinstance(item, _PendingWrite) and not item.completed.done():
+                    item.completed.set_result(success)
                 queue.task_done()
 
     await asyncio.gather(*(worker() for _ in range(workers)))

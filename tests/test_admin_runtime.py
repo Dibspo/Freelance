@@ -70,6 +70,7 @@ async def test_telegram_reopens_only_when_enabled_peer_selection_changes(tmp_pat
 
         def __init__(self, peers):
             self.peers = peers
+            self.retry_needed = asyncio.Event()
 
         async def collect(self):
             assert not active
@@ -100,6 +101,37 @@ async def test_telegram_reopens_only_when_enabled_peer_selection_changes(tmp_pat
         worker.cancel()
         await asyncio.gather(worker, return_exceptions=True)
     assert not active
+
+
+@pytest.mark.asyncio
+async def test_partial_failure_retries_without_peer_changes(tmp_path, monkeypatch):
+    settings, admin = await new_admin(tmp_path)
+    runtime = TelegramRuntime(settings)
+    await admin.add_telegram_peer("@first")
+    await admin.set_platform("telegram", True)
+    await admin.set_interval("telegram", 1)
+    opened = asyncio.Queue()
+
+    class Collector:
+        def __init__(self, peers):
+            self.retry_needed = asyncio.Event()
+
+        async def collect(self):
+            await opened.put(self)
+            await asyncio.Future()
+            yield
+
+    monkeypatch.setattr(runtime, "_create", Collector)
+    task = asyncio.create_task(runtime.run(admin, asyncio.Queue()))
+    try:
+        first = await asyncio.wait_for(opened.get(), 2)
+        first.retry_needed.set()
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(opened.get(), 0.1)
+        assert await asyncio.wait_for(opened.get(), 2) is not first
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 @pytest.mark.asyncio

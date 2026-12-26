@@ -72,9 +72,16 @@ class NotificationConfig(BaseModel):
                 value = json.loads(value)
             else:
                 value = value.split(",")
-        if isinstance(value, (list, tuple)):
-            return tuple(int(item) for item in value if str(item).strip())
-        return value
+        if not isinstance(value, (list, tuple)):
+            raise ValueError("Expected a list of Telegram user IDs")
+        ids = []
+        for item in value:
+            if isinstance(item, str) and re.fullmatch(r"[0-9]+", item.strip()):
+                item = int(item)
+            if type(item) is not int or not 0 < item < 2**63:
+                raise ValueError("Expected a positive Telegram user ID")
+            ids.append(item)
+        return tuple(dict.fromkeys(ids))
 
 
 def application_timezone(value: str) -> tzinfo:

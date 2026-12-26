@@ -10,7 +10,7 @@ import aiosqlite
 
 from ..collectors.base import AdvertisementRepository as AdvertisementRepositoryProtocol
 from ..models import Advertisement, ReviewStatus, Source, UtcDatetime
-from .connection import _WRITE_LOCKS, open_database
+from . import _WRITE_LOCKS, open_database
 
 def _dump_datetime(value: datetime | None) -> str | None:
     return value.isoformat() if value is not None else None

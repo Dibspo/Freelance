@@ -1,1 +1,1 @@
-﻿"""Telegram bot integration package; delivery handlers are not implemented yet."""
+"""Telegram administration and advertisement review."""

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "freelance-monitor"
 version = "0.1.0"
-description = "Asynchronous freelance job monitoring foundation"
+description = "Asynchronous freelance job monitoring and Telegram review"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -14,6 +14,7 @@ dependencies = [
     "certifi>=2024.8.30",
     "kwork-projects",
     "playwright>=1.49,<2",
+    "pydantic>=2.10,<3",
     "pydantic-settings>=2.7,<3",
     "pymorphy3>=2,<3",
     "telethon>=1.38,<2",

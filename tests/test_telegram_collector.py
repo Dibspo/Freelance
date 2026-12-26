@@ -10,6 +10,7 @@ from telethon import errors
 
 import app.collectors.telegram as telegram_module
 from app.config import Settings
+from app.services.scheduler import collect_once
 from app.database.connection import initialize_database
 from app.errors import SourceUnavailableError
 from app.models import Source
@@ -270,7 +271,7 @@ async def test_queue_runner_contains_connection_failure_for_other_components():
     )
     queue = asyncio.Queue()
 
-    await collector.collect_to_queue(queue)
+    await collect_once(collector, queue)
 
     assert client.connect_calls == 2
     assert queue.empty()
@@ -289,7 +290,7 @@ async def test_temporary_disconnect_reconnects_and_stream_resumes(tmp_path, monk
         reconnect_delay_seconds=0,
     )
     queue = asyncio.Queue()
-    collection = asyncio.create_task(collector.collect_to_queue(queue))
+    collection = asyncio.create_task(collect_once(collector, queue))
     await asyncio.wait_for(client.reconnected.wait(), timeout=1)
 
     await client.handler(
@@ -364,7 +365,7 @@ async def test_queue_receives_backfill_and_live_messages_then_shutdown_is_clean(
     await SQLiteTelegramCheckpointStore(path).save_last_message_id(source, -100123, 2)
     queue = asyncio.Queue(maxsize=4)
 
-    collection = asyncio.create_task(collector.collect_to_queue(queue))
+    collection = asyncio.create_task(collect_once(collector, queue))
     await asyncio.wait_for(client.handler_registered.wait(), timeout=1)
     first = await asyncio.wait_for(queue.get(), timeout=1)
     second = await asyncio.wait_for(queue.get(), timeout=1)

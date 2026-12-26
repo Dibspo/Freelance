@@ -1,10 +1,12 @@
 import asyncio
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 
 from app.models import Advertisement, Source
-from app.services.scheduler import collect_forever, process_queue
+from app.services.runtime import run_platform
+from app.services.scheduler import process_queue
 
 
 def advertisement(number: int = 1) -> Advertisement:
@@ -17,6 +19,17 @@ def advertisement(number: int = 1) -> Advertisement:
         content_hash=f"fixture-{number}",
         collected_at=datetime.now(UTC),
     )
+
+
+async def schedule(collector, queue):
+    async def unchanged(snapshot):
+        await asyncio.Future()
+
+    admin = SimpleNamespace(
+        snapshot=SimpleNamespace(platforms={"fixture": True}, intervals={"fixture": 0.05}),
+        wait_for_change=unchanged,
+    )
+    await run_platform(admin, "fixture", collector, queue)
 
 
 class FixtureCollector:
@@ -40,15 +53,15 @@ class FixtureCollector:
 async def test_collection_cycles_do_not_overlap_and_stop_cleanly():
     collector = FixtureCollector()
     queue = asyncio.Queue(maxsize=1)
-    stopping = asyncio.Event()
-    task = asyncio.create_task(collect_forever(collector, queue, 0.05, stopping))
+    task = asyncio.create_task(schedule(collector, queue))
 
     first = await queue.get()
     queue.task_done()
     second = await queue.get()
     queue.task_done()
-    stopping.set()
-    await task
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
 
     assert first.external_id == "1"
     assert second.external_id == "2"
@@ -66,12 +79,12 @@ async def test_failed_collector_waits_then_retries_without_stopping():
 
     collector = FlakyCollector()
     queue = asyncio.Queue(maxsize=1)
-    stopping = asyncio.Event()
-    task = asyncio.create_task(collect_forever(collector, queue, 0.05, stopping))
+    task = asyncio.create_task(schedule(collector, queue))
     result = await asyncio.wait_for(queue.get(), timeout=1)
     queue.task_done()
-    stopping.set()
-    await task
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
 
     assert collector.calls == 2
     assert result.external_id == "2"

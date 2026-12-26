@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from ..models import Advertisement, ReviewStatus
-from .connection import _WRITE_LOCKS, open_database
+from . import _WRITE_LOCKS, open_database
 from .repository import _load_advertisement
 
 
@@ -106,12 +106,6 @@ class ReviewRepository:
             await db.commit()
             return batch_id, tuple(_load_advertisement(row) for row in rows)
 
-    async def set_batch_sent(self, batch_id: str, chat_id: int, message_id: int) -> None:
-        async with open_database(self.path) as db:
-            await db.execute("UPDATE notification_batches SET status='SENT', chat_id=?, message_id=? WHERE id=?",
-                             (chat_id, message_id, batch_id))
-            await db.commit()
-
     async def pending_deliveries(self) -> tuple[tuple[str, int, int, int], ...]:
         async with open_database(self.path) as db:
             async with db.execute(
@@ -120,16 +114,10 @@ class ReviewRepository:
                    FROM batch_deliveries d JOIN notification_batches b ON b.id=d.batch_id
                    JOIN notification_batch_ads a ON a.batch_id=b.id
                    JOIN advertisements x ON x.id=a.advertisement_id
-                   WHERE d.status='PENDING' AND d.dismissed=0 GROUP BY d.batch_id,d.user_id"""
+                   WHERE d.status='PENDING' AND d.dismissed=0 GROUP BY d.batch_id,d.user_id
+                   ORDER BY b.created_at, d.batch_id, d.user_id"""
             ) as cur:
                 return tuple((r["batch_id"], r["user_id"], r["ads"], r["sources"]) for r in await cur.fetchall())
-
-    async def ensure_deliveries(self, batch_id: str, user_ids: tuple[int, ...]) -> None:
-        async with open_database(self.path) as db:
-            for user_id in user_ids:
-                await db.execute("INSERT OR IGNORE INTO batch_deliveries(batch_id,user_id) VALUES(?,?)",
-                                 (batch_id, user_id))
-            await db.commit()
 
     async def finish_delivery(self, batch_id: str, user_id: int, chat_id: int, message_id: int) -> None:
         async with open_database(self.path) as db:

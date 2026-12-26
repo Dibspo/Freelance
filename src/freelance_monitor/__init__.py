@@ -1,1 +1,0 @@
-"""Asynchronous freelance monitoring application."""

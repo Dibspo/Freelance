@@ -69,6 +69,20 @@ def test_digest_is_stable_across_case_whitespace_and_sources():
 
 
 @pytest.mark.asyncio
+async def test_age_and_budget_rejections_skip_keyword_analysis(monkeypatch):
+    def unexpected_analysis(*args):
+        pytest.fail("Rejected records should skip keyword analysis")
+
+    monkeypatch.setattr("app.processing.filter._matches_keywords", unexpected_analysis)
+    config = ProcessingConfig(include_keywords=("бот",), minimum_budget=500, max_age_days=2)
+    inputs = records(
+        record(budget=100),
+        record(budget=500, published_at=NOW - timedelta(days=3)),
+    )
+    assert not [ad async for ad in process_advertisements(inputs, SOURCE, config, now=NOW)]
+
+
+@pytest.mark.asyncio
 async def test_keyword_include_and_exclusion_filters():
     config = ProcessingConfig(include_keywords=("python",), exclude_keywords=("senior",))
     output = [

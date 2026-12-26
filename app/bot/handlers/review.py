@@ -3,6 +3,8 @@
 from uuid import UUID
 
 from aiogram import Router
+from aiogram.enums import ChatType
+from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
 from aiogram.filters import CommandStart
 from aiogram.types import CallbackQuery, Message
 
@@ -10,7 +12,7 @@ from ...database.review import ReviewRepository
 from ...models import ReviewStatus
 from ..formatter import format_advertisement
 from ..cleanup import retire_message
-from ..keyboards import review_keyboard
+from ..keyboards import menu_keyboard, review_keyboard
 
 
 async def display(repository: ReviewRepository, query: CallbackQuery, batch_id: str | None, item) -> None:
@@ -39,7 +41,22 @@ async def open_review(
             return "Нет непросмотренных объявлений"
         return "Нет объявлений, ожидающих просмотра."
     if session["message_id"] is not None:
-        return "Просмотр уже открыт"
+        # A stored ID can outlive a card deleted by the reviewer.
+        position, ad = item
+        total = await repository.review_size(user, batch_id)
+        try:
+            await query.bot.edit_message_text(
+                chat_id=user, message_id=session["message_id"],
+                text=format_advertisement(ad, position, total),
+                reply_markup=review_keyboard(str(ad.id)), parse_mode="HTML",
+            )
+        except TelegramBadRequest as exc:
+            if "message to edit not found" not in exc.message.lower():
+                return "Просмотр уже открыт"
+        except TelegramNetworkError:
+            return "Не удалось проверить карточку. Попробуйте ещё раз."
+        else:
+            return "Просмотр уже открыт"
     await display(repository, query, batch_id, item)
     return None
 
@@ -49,12 +66,13 @@ def create_review_router(repository: ReviewRepository, authorized_user_ids: tupl
 
     @router.message(CommandStart())
     async def start(message: Message) -> None:
-        if message.from_user.id not in authorized_user_ids:
+        if message.from_user is None or message.from_user.id not in authorized_user_ids:
             await message.answer("У вас нет доступа к этому боту.")
             return
         await message.answer(
             "Привет! Я буду присылать объявления для просмотра. "
-            "Выберите «Посмотреть» в уведомлении, чтобы начать."
+            "Выберите «Посмотреть» в уведомлении, чтобы начать.",
+            reply_markup=menu_keyboard() if message.chat.type == ChatType.PRIVATE else None,
         )
 
     async def allowed(query: CallbackQuery) -> bool:

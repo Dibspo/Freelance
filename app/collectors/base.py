@@ -1,4 +1,4 @@
-﻿"""Async contracts shared by future application components."""
+﻿"""Async contracts shared by application components."""
 
 from collections.abc import AsyncIterator
 from typing import Protocol

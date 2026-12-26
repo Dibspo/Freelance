@@ -159,6 +159,7 @@ class TelegramCollector(Collector):
         self._last_message_ids: dict[tuple[str, int], int] = {}
         self._sources_by_peer_id: dict[int, _ResolvedSource] = {}
         self._failed_peer_ids: set[int] = set()
+        self.retry_needed = asyncio.Event()
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "TelegramCollector":
@@ -232,6 +233,7 @@ class TelegramCollector(Collector):
         registered = False
         self._sources_by_peer_id = {}
         self._failed_peer_ids.clear()
+        self.retry_needed.clear()
 
         try:
             async with self._client_lock:
@@ -262,6 +264,7 @@ class TelegramCollector(Collector):
                     raise
                 except Exception as exc:
                     self._failed_peer_ids.add(source_info.peer_id)
+                    self.retry_needed.set()
                     logger.warning(
                         "Telegram source history is unavailable (%s)",
                         type(exc).__name__,
@@ -275,6 +278,9 @@ class TelegramCollector(Collector):
                 if queue_task in done:
                     incoming = queue_task.result()
                     queue_task = None
+                    # Live events can have queued before the history read failed.
+                    if incoming.source_info.peer_id in self._failed_peer_ids:
+                        continue
                     try:
                         async for advertisement in self._process_message(incoming):
                             yield advertisement
@@ -282,6 +288,7 @@ class TelegramCollector(Collector):
                         raise
                     except Exception as exc:
                         self._failed_peer_ids.add(incoming.source_info.peer_id)
+                        self.retry_needed.set()
                         logger.warning(
                             "Telegram message processing failed (%s)",
                             type(exc).__name__,
@@ -305,6 +312,7 @@ class TelegramCollector(Collector):
                                 raise
                             except Exception as exc:
                                 self._failed_peer_ids.add(source_info.peer_id)
+                                self.retry_needed.set()
                                 logger.warning(
                                     "Telegram source recovery failed (%s)",
                                     type(exc).__name__,
@@ -323,16 +331,6 @@ class TelegramCollector(Collector):
                 await self._client.disconnect()
             self._active = False
             self._event_queue = None
-
-    async def collect_to_queue(self, queue: asyncio.Queue[Advertisement]) -> None:
-        """Submit messages to the shared processing queue without leaking failures."""
-        try:
-            async for advertisement in self.collect():
-                await queue.put(advertisement)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            logger.error("Telegram collector stopped (%s)", type(exc).__name__)
 
     async def _connect_with_retries(self) -> None:
         if self._session_path is not None:
@@ -399,6 +397,7 @@ class TelegramCollector(Collector):
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
+                self.retry_needed.set()
                 logger.warning(
                     "Configured Telegram source is unavailable (%s)", type(exc).__name__
                 )

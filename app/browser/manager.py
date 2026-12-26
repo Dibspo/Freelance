@@ -64,6 +64,8 @@ class BrowserManager:
             raise RuntimeError("BrowserManager is shutting down and cannot be restarted")
         if self.is_started:
             return
+        if self._browser is not None:
+            await self._release_locked()
         manager = async_playwright()
         playwright = await manager.start()
         try:
@@ -148,22 +150,25 @@ class BrowserManager:
             operations_finished = self._operations_finished
         await operations_finished.wait()
         async with self._lock:
-            contexts, self._contexts = tuple(self._contexts), set()
-            for context in contexts:
-                try:
-                    await context.close()
-                except PlaywrightError:
-                    pass
-            browser, self._browser = self._browser, None
-            if browser is not None:
-                try:
-                    await browser.close()
-                except PlaywrightError:
-                    pass
-            manager, self._playwright_manager = self._playwright_manager, None
-            playwright, self._playwright = self._playwright, None
-            if manager is not None and playwright is not None:
-                await playwright.stop()
+            await self._release_locked()
+
+    async def _release_locked(self) -> None:
+        contexts, self._contexts = tuple(self._contexts), set()
+        for context in contexts:
+            try:
+                await context.close()
+            except PlaywrightError:
+                pass
+        browser, self._browser = self._browser, None
+        if browser is not None:
+            try:
+                await browser.close()
+            except PlaywrightError:
+                pass
+        manager, self._playwright_manager = self._playwright_manager, None
+        playwright, self._playwright = self._playwright, None
+        if manager is not None and playwright is not None:
+            await playwright.stop()
 
     async def __aenter__(self) -> "BrowserManager":
         await self.start()

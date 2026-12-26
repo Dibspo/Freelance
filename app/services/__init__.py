@@ -1,1 +1,1 @@
-﻿"""Service orchestration package; application scheduling is not implemented yet."""
+"""Collection, processing and notification scheduling."""
